@@ -50,7 +50,7 @@ class Employee(AbstractUser):
     username = None
 
     employee_number = models.CharField("社員番号", max_length=20, unique=True)
-    # U02（docs/decisions.md）：雇用情報を正本とし、従来の列にも同じ値を照合用に保持する。
+    # 雇用情報を正本とし、従来の列にも同じ値を照合用に保持する。
     retained_department = models.CharField(
         "部署（照合用）", max_length=100, blank=True, editable=False, db_column="department",
     )

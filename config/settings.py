@@ -31,7 +31,6 @@ SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
 # 秘密鍵を作り直すときに、古い鍵をしばらく検証用に残す（カンマ区切り）。
 # 署名付きの値（番号保全記録・確認チケットなど）が、鍵の交換直後も検証できるようにする。
-# 手順は docs/security.md の「秘密鍵の交換」を参照。
 SECRET_KEY_FALLBACKS = [
     key.strip()
     for key in os.environ.get("DJANGO_SECRET_KEY_FALLBACKS", "").split(",")
@@ -113,7 +112,7 @@ WSGI_APPLICATION = "config.wsgi.application"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 #
 # ポートフォリオ版のため、DB は開発・公開とも SQLite（db.sqlite3）だけを使う。
-# 要件定義書 v1.5.7 11章の PostgreSQL は採用しない（docs/decisions.md）。
+# 要件定義書 v1.5.7 11章の PostgreSQL は採用しない。
 
 DATABASES = {
     "default": {

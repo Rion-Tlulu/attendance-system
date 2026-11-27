@@ -1,4 +1,4 @@
-"""docs/decisions.md の U05（在籍日の遡及訂正）と U08（業務管理者の再発行）。"""
+"""未確定事項の決定 U05（在籍日の遡及訂正）と U08（業務管理者の再発行）。"""
 
 from datetime import date
 from io import StringIO

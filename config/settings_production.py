@@ -217,7 +217,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 # 11章：障害時に原因を追跡できるよう、日時・レベル・ロガー名を付けて標準エラー出力へ出す。
 # ログファイルの保存先・ローテーション・保存期間はサーバー側（サービス管理や
-# ログ収集の仕組み）で行う（運用ログは90日目安。docs/decisions.md の U06）。
+# ログ収集の仕組み）で行う（運用ログは90日目安）。
 # パスワード・セッション識別子・認証用秘密情報はログに出さないこと。
 APP_LOG_LEVEL = os.environ.get("DJANGO_APP_LOG_LEVEL", "WARNING").strip().upper() or "WARNING"
 

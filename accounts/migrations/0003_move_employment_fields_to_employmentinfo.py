@@ -11,7 +11,7 @@ Employee 側の列を削除する。
 3. Employee 側の3列を削除する。
 
 取り消し（migrate accounts 0002）では列を作り直し、EmploymentInfo の値を書き戻す。
-適用前に必ずバックアップを取ること（docs/operations.md）。
+適用前に必ずバックアップを取ること。
 """
 
 from django.db import migrations

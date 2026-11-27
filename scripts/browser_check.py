@@ -12,7 +12,7 @@ Chromium・WebKit（Safari と同じエンジン）・Firefox と、iPhone・And
   （通知ボタン「通知 未読 n 件」と開閉状態、メニュー、ログアウト、打刻ボタン、見出し・ランドマーク）
 
 これは自動検査であり、実機の Safari やスクリーンリーダー（NVDA・VoiceOver）で聞いて確かめる確認や
-目視確認の代わりにはならない（docs/testing.md の手動確認を参照）。
+目視確認の代わりにはならない。
 
 準備（プロジェクトの仮想環境とは別の環境に入れる。requirements には追加しない）
     py -m venv %USERPROFILE%\\attendance-browser-check
