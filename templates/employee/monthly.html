@@ -15,6 +15,13 @@
                 <button type="submit" class="btn btn--sm btn--outline">表示</button>
                 {% if report %}<span class="month-bar__status">月次　{% if report.is_finalized %}確定済み{% else %}未確定{% endif %}</span>{% endif %}
             </form>
+            {% if report %}
+            <nav class="month-switch" aria-label="表示する月の切替">
+                {% if previous_month_query %}<a class="btn btn--sm btn--outline" href="{% url 'attendance:monthly' %}?month={{ previous_month_query }}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 前月</a>{% endif %}
+                {% if not is_current_month %}<a class="btn btn--sm btn--outline" href="{% url 'attendance:monthly' %}?month={{ current_month_query }}">当月</a>{% endif %}
+                {% if next_month_query %}<a class="btn btn--sm btn--outline" href="{% url 'attendance:monthly' %}?month={{ next_month_query }}">翌月 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
+            </nav>
+            {% endif %}
             {% if form.month.errors or form.non_field_errors %}
             <div class="field-error" role="alert">{{ form.month.errors }}{{ form.non_field_errors }}</div>
             {% endif %}
@@ -53,13 +60,13 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {% for row in page_obj %}
-                        <tr>
+                        {% for row in rows %}
+                        <tr id="day-{{ row.day|date:'Y-m-d' }}" data-day-anchor="{{ row.day|date:'Y-m-d' }}">
                             <th scope="row">
-                                <a class="date-link" href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}?page={{ page_obj.number }}" aria-label="{{ row.day_label }}の日別詳細"><span>{{ row.day|date:"n/j" }}</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                                <a class="date-link" href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}" aria-label="{{ row.day_label }}の日別詳細"><span>{{ row.day|date:"n/j" }}</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
                             </th>
-                            {% if row.record_key == "no_record" %}
-                            <td colspan="4">記録なし</td>
+                            {% if row.record_key == "no_record" or row.record_key == "out_of_employment" %}
+                            <td colspan="4">{{ row.record_label }}</td>
                             {% else %}
                             <td>{{ row.clock_in }}</td>
                             <td>{{ row.clock_out }}</td>
@@ -80,12 +87,12 @@
             </div>
 
             <div class="mobile-cards e02-mobile-list">
-                {% for row in page_obj %}
-                <article class="record-card">
-                    <h3 class="record-card__head"><a href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}?page={{ page_obj.number }}" aria-label="{{ row.day_label }}の日別詳細">{{ row.day|date:"n/j" }} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></h3>
+                {% for row in rows %}
+                <article class="record-card" data-day-anchor="{{ row.day|date:'Y-m-d' }}">
+                    <h3 class="record-card__head"><a href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}" aria-label="{{ row.day_label }}の日別詳細">{{ row.day|date:"n/j" }} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></h3>
                     <dl class="record-card__grid">
-                        {% if row.record_key == "no_record" %}
-                        <div><dt>記録</dt><dd>記録なし</dd></div>
+                        {% if row.record_key == "no_record" or row.record_key == "out_of_employment" %}
+                        <div><dt>記録</dt><dd>{{ row.record_label }}</dd></div>
                         <div><dt>申請</dt><dd>{{ row.correction_label|default:"なし" }}</dd></div>
                         {% else %}
                         <div><dt>出勤</dt><dd>{{ row.clock_in }}</dd></div>
@@ -102,12 +109,7 @@
                 {% endfor %}
             </div>
 
-            <nav class="pagination" aria-label="日別勤務記録のページ切替">
-                {% if page_obj.has_previous %}<a href="?month={{ report.month|date:'Y-m' }}&amp;page={{ page_obj.previous_page_number }}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 前の7日</a>{% endif %}
-                <span aria-current="page">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-                {% if page_obj.has_next %}<a href="?month={{ report.month|date:'Y-m' }}&amp;page={{ page_obj.next_page_number }}">次の7日 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
-            </nav>
-            <p class="small muted mt-16">記録がない日を欠勤とは判定しません。月合計は秒単位で合算してから表示するため、日別表示の合計と差が出る場合があります。</p>
+            <p class="small muted mt-16">{{ report.month_label }}の1日から月末までを表示しています。記録がない日を欠勤とは判定しません。「在籍対象外」は入社日前・退社日後の日です。月合計は秒単位で合算してから表示するため、日別表示の合計と差が出る場合があります。</p>
         </div>
         {% else %}
         <p role="status">対象月の勤怠を表示できません。月の指定を確認してください。</p>

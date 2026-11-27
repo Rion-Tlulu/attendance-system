@@ -6,7 +6,7 @@
 
 import logging
 import uuid
-from datetime import timedelta
+from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlencode
 
 from django.contrib import messages
@@ -16,40 +16,48 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Q
-from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from accounts.decorators import (
-    business_admin_required as account_business_admin_required,
-)
 from attendance.forms import MonthSelectForm
 from attendance.models import MonthlyClosing, WorkSession
 from attendance.reporting import build_monthly_report
 from attendance.validation import employed_during_month, month_integrity_issues
 from auditlog.models import AuditLog
-from config.db_errors import SAVE_FAILURE_ERRORS, UNCONFIRMED_SAVE_MESSAGE, log_save_failure
+from config.db_errors import (
+    SAVE_FAILURE_ERRORS, UNCONFIRMED_SAVE_MESSAGE, log_save_failure, save_failure_message,
+)
 from corrections.models import CorrectionRequest
-from corrections.services import current_values as correction_current_values
+from corrections.services import (
+    correction_ids_touching_month,
+    correction_work_days,
+    current_values as correction_current_values,
+    pending_corrections_by_employee,
+)
 
 from .access import business_admin_required
+from .export_batches import export_confirmation, export_issues, export_roster, frozen_dates
 from .forms import (
     EmployeeCreateForm,
     EmployeeEditForm,
     MonthClosingForm,
     ReviewForm,
 )
-from .initial_passwords import set_initial_password
+from .initial_passwords import INITIAL_PASSWORD_LIFETIME, set_initial_password
+# 旧来の import 経路（management.views._csv_safe）をテストが参照しているため残す。
+# 実装は csv_format.csv_safe（08章：CSV の数式化防止）。
+from .csv_format import csv_safe as _csv_safe  # noqa: F401
 from .navigation import remember_list_query, return_to_list
-from .models import Department, EmployeeNumberHistory, EmployeeNumberOperation, EmploymentInfo
+from .models import Department, EmployeeNumberHistory, EmployeeNumberOperation
 from .numbering import issue_employee_number, next_employee_number
 from .numbering_ledger import (
     cancel_pending, require_numbering_ready, reserve_pending, sync_after_commit,
 )
 from .reconciliation import reconciliation_matches, reconciliation_token
-from .csv_format import csv_safe as _csv_safe
 from .services import (
     AdminActionError,
     finalize_month,
@@ -60,7 +68,7 @@ from .services import (
 
 
 @never_cache
-@account_business_admin_required
+@business_admin_required
 def home(request):
     """管理者画面への切替後は勤怠一覧（A01）を開く。"""
     return redirect("management:attendance_list")
@@ -209,7 +217,7 @@ def attendance_list(request):
 @business_admin_required
 def correction_queue(request):
     """修正申請を状態別に一覧表示する。"""
-    remember_list_query(request, "a02", ("status", "kind", "q"))
+    remember_list_query(request, "a02", ("status", "kind", "q", "employee", "month"))
 
     status_filter = request.GET.get("status", "pending")
 
@@ -250,6 +258,38 @@ def correction_queue(request):
             | Q(requested_by__last_name__icontains=keyword)
         )
 
+    # 07章 F08：A04 から対象社員・月で絞って開く。月をまたぐ移動申請は両月で表示する。
+    focus_employee = None
+    raw_employee = request.GET.get("employee", "").strip()
+    if raw_employee.isascii() and raw_employee.isdecimal() and len(raw_employee) <= 18:
+        focus_employee = Employee.objects.filter(pk=int(raw_employee)).first()
+        queryset = queryset.filter(employee_id=int(raw_employee))
+    else:
+        raw_employee = ""
+
+    focus_month = None
+    raw_month = request.GET.get("month", "").strip()
+    if raw_month:
+        month_form = MonthSelectForm({"month": raw_month})
+        if month_form.is_valid():
+            focus_month = month_form.cleaned_data["month"]
+            queryset = queryset.filter(
+                pk__in=correction_ids_touching_month(queryset, focus_month)
+            )
+        else:
+            raw_month = ""
+
+    a04_return_url = ""
+    if focus_employee is not None and focus_month is not None:
+        a04_return_url = reverse("management:employee_month", kwargs={
+            "employee_id": focus_employee.pk,
+            "year": focus_month.year,
+            "month": focus_month.month,
+        })
+    request.session["a02_a04_return"] = (
+        {"url": a04_return_url, "employee_id": focus_employee.pk} if a04_return_url else None
+    )
+
     page_obj = Paginator(queryset, 25).get_page(request.GET.get("page"))
     selected = next((item for item in page_obj if str(item.pk) == request.GET.get("selected")), None)
     if selected is None:
@@ -265,8 +305,15 @@ def correction_queue(request):
             "status_filter": status_filter,
             "kind_filter": kind_filter,
             "keyword": keyword,
+            "focus_employee": focus_employee,
+            "focus_month": focus_month,
+            "employee_filter": raw_employee,
+            "month_filter": raw_month,
+            "a04_return_url": a04_return_url,
             "filter_query": urlencode({
                 "status": status_filter, "kind": kind_filter, "q": keyword,
+                **({"employee": raw_employee} if raw_employee else {}),
+                **({"month": raw_month} if raw_month else {}),
             }),
         },
     )
@@ -335,8 +382,19 @@ def _correction_review_context(request, correction, form=None):
         and request.user.pk != correction.employee_id
     )
 
+    # A04 → A02 と絞り込んで開いた場合は、処理後に同じ社員・月の A04 へ戻れるようにする。
+    a04_return = request.session.get("a02_a04_return") or {}
+    a04_return_url = (
+        a04_return.get("url", "")
+        if a04_return.get("employee_id") == correction.employee_id
+        else ""
+    )
+    work_days = sorted(correction_work_days(correction.work_date, correction.proposal))
+
     return {
         "correction": correction,
+        "a04_return_url": a04_return_url,
+        "correction_work_days": work_days,
         "current_values": current_record,
         "can_review": can_review,
         "month_finalized": month_finalized,
@@ -436,7 +494,7 @@ def _employee_operation(request, payload, kind):
     try:
         operation_id = uuid.UUID(raw) if raw else uuid.uuid4()
     except (TypeError, ValueError, AttributeError):
-        raise ValidationError("操作IDが不正です。画面を再表示してください。")
+        raise ValidationError("操作IDが不正です。画面を再表示してください。") from None
     previous = EmployeeNumberOperation.objects.filter(
         actor=request.user, operation_id=operation_id
     ).first()
@@ -455,7 +513,7 @@ def employee_number_candidate(request):
         department = Department.objects.get(pk=request.GET.get("department"), is_active=True)
         employee_id = request.GET.get("employee")
         if employee_id:
-            employee = Employee.objects.get(pk=employee_id)
+            employee = Employee.objects.get(pk=employee_id, is_staff=False, is_superuser=False)
             if employee.department == department.name:
                 return JsonResponse({"number": employee.employee_number})
         number = next_employee_number(department)
@@ -531,18 +589,15 @@ def employee_create(request):
                     )
                     employee = form.save(commit=False)
                     employee.employee_number = number
+                    # 所属・入社日は save() で雇用情報（EmploymentInfo）として保存される。
                     employee.department = selected.name
+                    employee.hire_date = form.cleaned_data["hire_date"]
                     password = set_initial_password(employee)
                     employee.is_active = True
                     employee.is_business_admin = False
                     employee.is_staff = False
                     employee.is_superuser = False
                     employee.save()
-                    EmploymentInfo.objects.create(
-                        employee=employee,
-                        department=selected.name,
-                        hire_date=form.cleaned_data["hire_date"],
-                    )
                     issue_employee_number(department=selected, employee=employee)
                     EmployeeNumberOperation.objects.create(
                         actor=actor, employee=employee,
@@ -565,6 +620,9 @@ def employee_create(request):
                 cancel_pending(kind="employee_create", operation_id=operation_id)
                 form.add_error("department_choice", exc)
             except (IntegrityError, OperationalError):
+                # 同時登録の競合のほか、DB の更新漏れ（migrate 未実行）でもここに来るため、
+                # 原因をログに残し、マイグレーション未適用ならその旨を表示する。
+                log_save_failure("employee_create", actor_id=request.user.pk)
                 cancel_pending(kind="employee_create", operation_id=operation_id)
                 replay = EmployeeNumberOperation.objects.filter(
                     actor=request.user, operation_id=operation_id,
@@ -573,7 +631,9 @@ def employee_create(request):
                 if replay and replay.request_data == payload:
                     messages.info(request, "この社員登録は既に処理されています。初期パスワードは再表示できません。")
                     return return_to_list(request, "a03", "management:employees")
-                form.add_error(None, "登録が競合しました。内容を確認して再試行してください。")
+                form.add_error(None, save_failure_message(
+                    "登録が競合しました。内容を確認して再試行してください。"
+                ))
             else:
                 # 成功したPOST応答で1回だけ表示。session/DB/URLへ平文を保存しない。
                 response = render(
@@ -614,10 +674,8 @@ def employee_create(request):
 def employee_edit(request, employee_id):
     """社員の基本情報を変更する。"""
 
-    employee = get_object_or_404(
-        Employee,
-        pk=employee_id,
-    )
+    employees = Employee.objects.filter(is_staff=False, is_superuser=False)
+    employee = get_object_or_404(employees, pk=employee_id)
 
     if request.method == "POST":
         form = EmployeeEditForm(
@@ -673,9 +731,7 @@ def employee_edit(request, employee_id):
                                 "この管理機能を利用する権限がありません。"
                             )
                         require_numbering_ready()
-                        employee = Employee.objects.select_for_update().get(
-                            pk=employee_id
-                        )
+                        employee = get_object_or_404(employees.select_for_update(), pk=employee_id)
 
                         before = _employee_snapshot(employee)
                         _check_employee_edit_state(employee, edit_state)
@@ -738,16 +794,10 @@ def employee_edit(request, employee_id):
                                     form.cleaned_data[field_name],
                                 )
 
+                            # 部署名は save() で雇用情報（EmploymentInfo）に保存される。
                             employee.department = selected_department.name
                             employee.employee_number = new_number
                             employee.save()
-
-                            EmploymentInfo.objects.update_or_create(
-                                employee=employee,
-                                defaults={
-                                    "department": selected_department.name,
-                                },
-                            )
                             if department_changed:
                                 issue_employee_number(department=selected_department, employee=employee)
                             EmployeeNumberOperation.objects.create(
@@ -773,6 +823,7 @@ def employee_edit(request, employee_id):
                     cancel_pending(kind="employee_edit", operation_id=operation_id)
                     form.add_error(None, exc)
                 except (IntegrityError, OperationalError):
+                    log_save_failure("employee_edit", actor_id=request.user.pk, employee_id=employee_id)
                     cancel_pending(kind="employee_edit", operation_id=operation_id)
                     replay = EmployeeNumberOperation.objects.filter(
                         actor=request.user, operation_id=operation_id,
@@ -782,7 +833,9 @@ def employee_edit(request, employee_id):
                     if replay and replay.request_data == payload:
                         messages.info(request, "この社員情報の変更は既に処理されています。")
                         return return_to_list(request, "a03", "management:employees")
-                    form.add_error(None, "更新が競合しました。内容を確認して再試行してください。")
+                    form.add_error(None, save_failure_message(
+                        "更新が競合しました。内容を確認して再試行してください。"
+                    ))
 
                 if form.errors:
                     # ロールバック後も Python 上の値（未確定の新番号など）は残るため、
@@ -832,7 +885,7 @@ def employee_status(request, employee_id):
     検証もそちらで同じトランザクション内に行う。
     """
 
-    employee = get_object_or_404(Employee, pk=employee_id)
+    employee = get_object_or_404(Employee, pk=employee_id, is_staff=False, is_superuser=False)
     current_department = Department.objects.filter(name=employee.department).first()
 
     return render(
@@ -967,7 +1020,7 @@ def _reissue_initial_password(request, employee, payload):
                 microseconds=1
             )
             locked_employee.initial_password_expires_at = (
-                locked_employee.initial_password_issued_at + timedelta(hours=72)
+                locked_employee.initial_password_issued_at + INITIAL_PASSWORD_LIFETIME
             )
 
         locked_employee.save(
@@ -993,6 +1046,16 @@ def _reissue_initial_password(request, employee, payload):
         )
 
     return locked_employee, new_password
+
+
+def _adjacent_month_date(month, offset):
+    """前月・翌月の1日を返す（範囲外は None）。"""
+
+    index = month.year * 12 + month.month - 1 + offset
+    year, zero_month = divmod(index, 12)
+    if not 1 <= year <= 9999:
+        return None
+    return date(year, zero_month + 1, 1)
 
 
 # 社員の月次勤怠詳細
@@ -1022,6 +1085,7 @@ def employee_month(request, employee_id, year, month):
     back_query = request.GET.get("back", "")
     if back_query and len(back_query) <= 512:
         parameters = parse_qsl(back_query, keep_blank_values=True)
+        # A04 から社員を絞って開いた A01（employee 付き）は、元の一覧条件を上書きしない。
         if all(key in {"month", "page", "q", "department", "status", "active"}
                for key, _ in parameters):
             request.session["a01_back_query"] = urlencode(parameters)
@@ -1045,23 +1109,82 @@ def employee_month(request, employee_id, year, month):
     # 対象月が終了済みか
     month_is_past = target_month < timezone.localdate().replace(day=1)
 
-    # UI上で確定可能か判定
-    # 最終判定は既存のfinalize_month()が行う
-    can_finalize = (
-        employee.pk != request.user.pk
-        and not report.is_finalized
-        and month_is_past
-        and report.incomplete_count == 0
-        and report.pending_count == 0
-        and employed_during_month(employee, target_month)
-        and not month_integrity_issues(employee, target_month)
-        and reconciliation_matches(employee, target_month, reconciliation_state)
+    # 07章 F08：対象月の勤務日が関係する審査中申請（月をまたぐ移動申請は両月に数える）
+    pending_ids = pending_corrections_by_employee([employee.pk], target_month).get(employee.pk, [])
+    pending_corrections = list(
+        CorrectionRequest.objects.filter(pk__in=pending_ids)
+        .select_related("requested_by")
+        .order_by("work_date", "pk")
     )
+    for item in pending_corrections:
+        item.related_days = sorted(correction_work_days(item.work_date, item.proposal))
+        item.crosses_month = any(
+            (day.year, day.month) != (target_month.year, target_month.month)
+            for day in item.related_days
+        )
+    pending_count = len(pending_corrections)
 
     no_record_count = sum(row.record_key == "no_record" for row in report.rows)
-    integrity_issues = month_integrity_issues(employee, target_month)
+    dates = frozen_dates(frozen_info) if frozen_info else None
+    integrity_issues = month_integrity_issues(employee, target_month, dates=dates)
+    employed = employed_during_month(employee, target_month)
+    reconciled = reconciliation_matches(employee, target_month, reconciliation_state)
 
-    page_obj = Paginator(report.rows, 7).get_page(request.GET.get("page"))
+    # 確定できない理由を文字で示す（最終判定は finalize_month() が行う）
+    month_query = target_month.strftime("%Y-%m")
+    finalize_blockers = []
+    if not report.is_finalized:
+        if employee.pk == request.user.pk:
+            finalize_blockers.append({"text": "自分自身の月次勤怠は別の管理者が確定します。"})
+        if not month_is_past:
+            opens_on = _adjacent_month_date(target_month, 1)
+            finalize_blockers.append({
+                "text": (
+                    f"対象月が終了していません（{opens_on.year}年{opens_on.month}月1日 00:00 以降に確定できます）。"
+                    if opens_on else "対象月が終了していません。"
+                ),
+            })
+        if not employed:
+            finalize_blockers.append({"text": "対象月に在籍日がありません。"})
+        if report.incomplete_count:
+            finalize_blockers.append({
+                "text": f"未完了の勤務が{report.incomplete_count}件あります。",
+                "url": reverse("management:attendance_list") + "?" + urlencode({
+                    "month": month_query, "employee": employee.pk,
+                }),
+                "link_label": "勤怠一覧で未完了を確認",
+            })
+        if pending_count:
+            finalize_blockers.append({
+                "text": f"審査中の修正申請が{pending_count}件あります。",
+                "url": reverse("management:corrections") + "?" + urlencode({
+                    "status": "pending", "employee": employee.pk, "month": month_query,
+                }),
+                "link_label": "申請一覧で審査中を確認",
+            })
+        if integrity_issues:
+            finalize_blockers.append({"text": f"勤務の不整合が{len(integrity_issues)}件あります（下記参照）。"})
+
+    # UI上で確定可能か判定
+    can_finalize = not report.is_finalized and not finalize_blockers and reconciled
+    csv_confirmation = ""
+    csv_issue = ""
+    if report.is_finalized:
+        closings = {employee.pk: closing} if frozen_info else {}
+        csv_issue = export_issues([employee], closings, target_month).get(employee.pk, "")
+        if csv_issue == "" and reconciliation_matches(employee, target_month, reconciliation_state):
+            csv_confirmation = export_confirmation(
+                request.user.pk, target_month, export_roster([employee], closings),
+            )
+        elif not csv_issue:
+            csv_issue = "表示中に確定版が変わりました。画面を開き直して対象を確認してください。"
+
+    # 04章：日別一覧は1日から月末まで日付の昇順で1ページに表示する（週で分けない）
+    previous_month = _adjacent_month_date(target_month, -1)
+    next_month = _adjacent_month_date(target_month, 1)
+    current_month = timezone.localdate().replace(day=1)
+    if next_month is not None and next_month > current_month:
+        next_month = None
 
     return render(
         request,
@@ -1072,13 +1195,21 @@ def employee_month(request, employee_id, year, month):
                 "employee_number", employee.employee_number
             ),
             "display_employee_name": frozen_info.get("name", employee.display_name),
+            "display_employee_department": frozen_info.get("department", employee.department),
+            "csv_confirmation": csv_confirmation,
+            "csv_issue": csv_issue,
             "selector_form": selector_form,
             "month_employees": Employee.objects.order_by("employee_number"),
             "completed_day_count": sum(row.work_seconds is not None for row in report.rows),
             "report": report,
-            "page_obj": page_obj,
+            "rows": report.rows,
+            "previous_month": previous_month,
+            "next_month": next_month,
             "no_record_count": no_record_count,
             "integrity_issues": integrity_issues,
+            "pending_count": pending_count,
+            "pending_corrections": pending_corrections,
+            "finalize_blockers": finalize_blockers,
             "closing_form": MonthClosingForm(initial={
                 "reconciliation_token": reconciliation_state
             }),

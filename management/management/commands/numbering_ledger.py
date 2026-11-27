@@ -8,7 +8,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from management.numbering_ledger import (
     NumberingLedgerError, export_snapshot, reconcile_pending,
-    restore_departments, verify_snapshot,
+    resign_snapshot, restore_departments, verify_snapshot,
 )
 
 
@@ -16,7 +16,8 @@ class Command(BaseCommand):
     help = "番号保全記録をDBとは別のファイルで管理します。"
 
     def add_arguments(self, parser):
-        parser.add_argument("action", choices=["initialize", "verify", "restore", "reconcile"])
+        # resign：秘密鍵の交換後に、保全記録を現在の鍵で署名し直す（内容は変えない）
+        parser.add_argument("action", choices=["initialize", "verify", "resign", "restore", "reconcile"])
         parser.add_argument("--path")
         parser.add_argument("--actor-number")
         parser.add_argument("--reason")
@@ -30,6 +31,8 @@ class Command(BaseCommand):
                 payload = export_snapshot(path)
             elif options["action"] == "verify":
                 payload = verify_snapshot(path)
+            elif options["action"] == "resign":
+                payload = resign_snapshot(path)
             elif options["action"] == "restore":
                 number = options["actor_number"]
                 if not number:

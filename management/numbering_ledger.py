@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
+from django.utils.crypto import constant_time_compare
 from django.utils.dateparse import parse_datetime
 
 from auditlog.models import AuditLog
@@ -21,10 +22,11 @@ class NumberingLedgerError(Exception):
 
 def _rows(model, *fields):
     queryset = model.objects if hasattr(model, "objects") else model
+    # values_list は指定した列と同じ数の値を返すため、strict=True で数の不一致を検出する。
     return [dict(zip(fields, (
         value if value is None or isinstance(value, (str, int, float, bool, dict, list))
         else str(value) for value in row
-    ))) for row in queryset.order_by("pk").values_list(*fields)]
+    ), strict=True)) for row in queryset.order_by("pk").values_list(*fields)]
 
 
 def current_snapshot():
@@ -75,13 +77,30 @@ def _file_lock(path):
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
+LEDGER_SALT = "attendance-numbering-ledger-v1"
+
+
+def _signature_is_valid(value, signature):
+    """現在の秘密鍵、または交換前の鍵（SECRET_KEY_FALLBACKS）で署名されていれば有効。
+
+    秘密鍵を交換した直後でも採番を止めないため。次に保全記録を書き込むと現在の鍵で署名し直す
+    （明示的に署名し直すには manage.py numbering_ledger resign）。
+    """
+    if not isinstance(signature, str):
+        return False
+    keys = [settings.SECRET_KEY, *getattr(settings, "SECRET_KEY_FALLBACKS", [])]
+    return any(
+        constant_time_compare(signing.Signer(key=key, salt=LEDGER_SALT).signature(value), signature)
+        for key in keys
+    )
+
+
 def _read_locked(path):
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
         payload = document["payload"]
         signature = document["signature"]
-        signer = signing.Signer(salt="attendance-numbering-ledger-v1")
-        if signer.signature(_canonical(payload)) != signature:
+        if not _signature_is_valid(_canonical(payload), signature):
             raise NumberingLedgerError("保全記録の署名が一致しません。")
         if payload.get("schema") != 1:
             raise NumberingLedgerError("保全記録の形式が不明です。")
@@ -98,7 +117,7 @@ def read_snapshot(path=None):
 
 def _write_locked(path, payload):
     document = {"payload": payload, "signature": signing.Signer(
-        salt="attendance-numbering-ledger-v1"
+        salt=LEDGER_SALT
     ).signature(_canonical(payload))}
     temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
     try:
@@ -112,6 +131,15 @@ def export_snapshot(path=None):
     path = Path(path or settings.NUMBERING_LEDGER_PATH)
     with _file_lock(path):
         payload = current_snapshot()
+        _write_locked(path, payload)
+    return payload
+
+
+def resign_snapshot(path=None):
+    """保全記録の内容を検証（交換前の鍵も可）し、現在の秘密鍵で署名し直す。内容は変えない。"""
+    path = Path(path or settings.NUMBERING_LEDGER_PATH)
+    with _file_lock(path):
+        payload = _read_locked(path)
         _write_locked(path, payload)
     return payload
 

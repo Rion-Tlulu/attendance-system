@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}ログイン | 勤怠管理{% endblock %}
 
@@ -7,17 +8,16 @@
     <h1 id="login-title">ログイン</h1>
     <p class="visually-hidden">勤怠管理システムにログインしてください。</p>
 
-    {% if form.non_field_errors %}
-    <div class="notice-box notice-box--error" role="alert" id="login-form-errors">
+    {# エラー一覧。JavaScript でログインした場合も同じ枠に表示し、フォーカスを移す。 #}
+    <div class="notice-box notice-box--error" role="alert" id="login-form-errors" tabindex="-1"{% if not form.non_field_errors %} hidden{% endif %}>
         <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
         <div>
-            {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+            <div data-login-error-list>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div>
             <p><a href="#login-trouble">ログインできない場合</a></p>
         </div>
     </div>
-    {% endif %}
 
-    <form method="post" novalidate>
+    <form method="post" novalidate data-login-form>
         {% csrf_token %}
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
 
@@ -48,6 +48,15 @@
             {% endif %}
         </div>
 
+        {# 11章：パスワード欄の下。初期オフ。自分専用の PC でチェックした場合だけ、認証成功後にブラウザへ保存を依頼する。 #}
+        <div class="field login-remember">
+            <label class="login-remember__label" for="{{ form.remember_login.id_for_label }}">
+                {{ form.remember_login }}
+                <span>{{ form.remember_login.label }}</span>
+            </label>
+            <p class="field-help" id="remember-login-help">自分専用の PC でのみ使用してください。チェックしてログインすると、ブラウザから保存の確認が表示されます。「保存」を選ぶと、次回から社員番号とパスワードが自動入力されます。共有 PC ではチェックしないでください。</p>
+        </div>
+
         <button type="submit" class="btn btn--block auth-submit">ログイン</button>
     </form>
 
@@ -64,4 +73,8 @@
         </section>
     </div>
 </section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/login.js' %}" defer></script>
 {% endblock %}

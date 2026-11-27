@@ -113,7 +113,7 @@ def proxy_correction(request, employee_id, year, month, day):
     try:
         work_day = date(year, month, day)
     except ValueError:
-        raise Http404("勤務日が不正です。")
+        raise Http404("勤務日が不正です。") from None
     if employee.is_active:
         messages.error(request, "代理申請は停止中社員だけが対象です。")
         return redirect("management:employee_month", employee_id=employee_id, year=year, month=month)
@@ -213,7 +213,7 @@ def proxy_correction(request, employee_id, year, month, day):
 @require_POST
 def proxy_withdraw(request, pk):
     try:
-        correction = withdraw_correction(
+        withdraw_correction(
             employee_id=request.user.pk, request_id=pk,
             reason=request.POST.get("reason", ""),
         )

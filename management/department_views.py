@@ -277,10 +277,7 @@ def department_edit(request, pk):
                     form.add_error("code", "部署コードは変更できません。")
                 elif (
                     current.name != form.cleaned_data["name"]
-                    and (
-                        get_user_model().objects.filter(department=current.name).exists()
-                        or EmploymentInfo.objects.filter(department=current.name).exists()
-                    )
+                    and EmploymentInfo.objects.filter(department=current.name).exists()
                 ):
                     form.add_error("name", "所属社員がいる部署名は変更できません。")
                 else:

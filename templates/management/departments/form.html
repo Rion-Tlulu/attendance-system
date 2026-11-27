@@ -17,20 +17,21 @@
             <div class="field field--green">
                 <label for="{{ form.name.id_for_label }}">{{ form.name.label }}（必須）</label>
                 {{ form.name }}
-                {% if form.name.help_text %}<p class="field-help">{{ form.name.help_text }}</p>{% endif %}
+                {% if form.name.help_text %}<p class="field-help" id="{{ form.name.auto_id }}_helptext">{{ form.name.help_text }}</p>{% endif %}
                 {{ form.name.errors }}
             </div>
             <div class="field field--green">
                 <label for="{{ form.code.id_for_label }}">{{ form.code.label }}（必須）</label>
                 {{ form.code }}
-                {% if form.code.help_text %}<p class="field-help">{{ form.code.help_text }}</p>{% endif %}
+                {% if form.code.help_text %}<p class="field-help" id="{{ form.code.auto_id }}_helptext">{{ form.code.help_text }}</p>{% endif %}
                 {{ form.code.errors }}
             </div>
             <div class="candidate-strip" data-code-example-for="{{ form.code.id_for_label }}">
                 <span class="candidate-strip__label" id="code-example-label">最初の社員番号の例</span>
                 <output class="candidate-strip__value" aria-labelledby="code-example-label" aria-live="polite">{% if form.code.value %}{{ form.code.value }}0001{% else %}—{% endif %}</output>
             </div>
-            {% if form.is_active %}
+            {# 新規登録では is_active は hidden_fields で出力済みのため、ここでは表示しない（id 重複防止）。 #}
+            {% if form.is_active and not form.is_active.is_hidden %}
             <label class="check-line check-line--panel">{{ form.is_active }} {{ form.is_active.label }}</label>
             {{ form.is_active.errors }}
             {% endif %}

@@ -6,7 +6,8 @@ import sys
 
 def main():
     """Run administrative tasks."""
-    # テストは本番と同じ SQLite 設定をファイル DB で検証する（config/settings_test.py）。
+    # テストは開発環境と同じ SQLite 設定（IMMEDIATE・ロック待ち）をファイル DB で検証する
+    # （config/settings_test.py）。
     default_settings = (
         'config.settings_test' if sys.argv[1:2] == ['test'] else 'config.settings'
     )

@@ -181,6 +181,27 @@ class Notification(models.Model):
     def kind_label(self):
         return self.KIND_LABELS.get(self.kind, "お知らせ")
 
+    # 種別タグの見た目（色・アイコン）。色だけに頼らず、必ず種別名の文字と併用する（10章）。
+    KIND_TAGS = {
+        Kind.CORRECTION_SUBMITTED: ("submitted", "fa-solid fa-inbox"),
+        Kind.CORRECTION_APPROVED: ("approved", "fa-solid fa-circle-check"),
+        Kind.CORRECTION_RETURNED: ("returned", "fa-solid fa-rotate-left"),
+        Kind.INCOMPLETE: ("incomplete", "fa-solid fa-triangle-exclamation"),
+        Kind.ATTENDANCE_INCOMPLETE: ("incomplete", "fa-solid fa-triangle-exclamation"),
+        Kind.MONTH_FINALIZED: ("monthly", "fa-solid fa-lock"),
+        Kind.MONTH_REOPENED: ("monthly", "fa-solid fa-lock-open"),
+        Kind.GENERAL: ("info", "fa-solid fa-circle-info"),
+    }
+
+    @property
+    def kind_tag(self):
+        """種別タグのクラス名用キー（submitted・approved・returned・incomplete・monthly・info）。"""
+        return self.KIND_TAGS.get(self.kind, ("info", ""))[0]
+
+    @property
+    def kind_icon(self):
+        return self.KIND_TAGS.get(self.kind, ("", "fa-solid fa-circle-info"))[1]
+
     # 移動先の画面名（通知パネル・一覧のリンク文言）。
     TARGET_LABELS = {
         "attendance:daily": "日別詳細へ",

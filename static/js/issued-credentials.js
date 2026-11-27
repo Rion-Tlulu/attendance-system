@@ -7,6 +7,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const result = document.querySelector("[data-issued-result]");
   if (!input || !toggle || !copy || !result) return;
 
+  // Retained browser history must contain neither the input value nor its HTML default.
+  window.addEventListener("pagehide", () => {
+    input.value = "";
+    input.removeAttribute("value");
+    input.type = "password";
+    toggle.disabled = true;
+    copy.disabled = true;
+    result.textContent = "初期パスワードの表示は終了しました。";
+  }, { once: true });
+
   toggle.addEventListener("click", () => {
     const visible = input.type === "password";
     input.type = visible ? "text" : "password";

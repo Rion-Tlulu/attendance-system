@@ -5,8 +5,8 @@ import uuid
 from datetime import date
 
 from django.contrib import messages
+from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
-from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError
 from django.http import Http404
 from django.shortcuts import redirect, render
@@ -36,6 +36,7 @@ from .reporting import (
     get_corrections,
     get_daily_session,
 )
+from .validation import is_employed_on
 from .services import (
     ClockActionError,
     record_clock_action,
@@ -44,6 +45,10 @@ from .services import (
 from .chart_data import build_work_hours_chart
 
 logger = logging.getLogger(__name__)
+
+
+# C01 で打刻結果を一度だけ案内するためのメッセージタグ。
+CLOCK_RESULT_TAG = "clock-result"
 
 
 ACTION_LABELS = {
@@ -317,31 +322,31 @@ def clock_action(request):
 
     else:
 
-        recorded_time = timezone.localtime(result.event.recorded_at).strftime(
-            "%Y/%m/%d %H:%M:%S"
-        )
+        # 04章：保存成功後は現在のセッションを無効化して C01 へ戻す。
+        # 案内には種別と時刻だけを含め、氏名・社員番号・勤怠履歴は含めない。
+        # メッセージは一度だけ表示され、再読み込み・戻る操作では再表示されない。
+        saved_kind = result.event.kind
+        recorded_time = timezone.localtime(result.event.recorded_at).strftime("%H:%M")
+        label = ACTION_LABELS.get(saved_kind, ACTION_LABELS[kind])
 
-        # 同じ操作IDの再送
+        logout(request)
+
         if result.already_recorded:
-
-            messages.info(
-                request,
-                "保存済みの打刻を確認しました。" f"記録時刻：{recorded_time}",
-            )
-
+            # 同じ操作IDの再送：保存済みの元結果を返す。
+            text = f"保存済みの{label}を確認しました {recorded_time}。ログアウトしました"
         else:
+            text = f"{label}を記録しました {recorded_time}。ログアウトしました"
 
-            # 新しい打刻を保存した場合
-            messages.success(
-                request,
-                f"{ACTION_LABELS[kind]}を記録しました。" f"記録時刻：{recorded_time}",
-            )
+        messages.success(request, text, extra_tags=CLOCK_RESULT_TAG)
 
+        return redirect("accounts:login")
+
+    # 未保存（業務ルール違反）や結果不明の場合はログアウトせず、原因と次の操作を示す。
     return redirect("attendance:home")
 
 
 # ==================================================
-# Phase 6：月次勤怠一覧（7日単位）
+# Phase 6：月次勤怠一覧（1日〜月末を1ページ）
 # ==================================================
 
 
@@ -396,15 +401,17 @@ def monthly_attendance(request):
     )
 
     # ----------------------------------------------
-    # 日別一覧を7日単位で表示
+    # 04章：日別一覧は1日から月末まで日付の昇順で1ページに表示する（週で分けない）
     # ----------------------------------------------
 
-    paginator = Paginator(
-        report.rows,
-        7,
+    current_month_query = current_month.strftime("%Y-%m")
+    previous_month_query = report.previous_month
+    # 翌月は当月まで（未来月は開かない）
+    next_month_query = (
+        report.next_month
+        if report.next_month and report.next_month <= current_month_query
+        else None
     )
-
-    page_obj = paginator.get_page(request.GET.get("page"))
 
     # 新UI用：対象月の勤務完了日数
     # 所定勤務日数や出勤予定日数ではない
@@ -433,7 +440,11 @@ def monthly_attendance(request):
     context = {
         "form": form,
         "report": report,
-        "page_obj": page_obj,
+        "rows": report.rows,
+        "previous_month_query": previous_month_query,
+        "next_month_query": next_month_query,
+        "is_current_month": target_month == current_month,
+        "current_month_query": current_month_query,
         "completed_work_days": completed_work_days,
         "work_chart": work_chart,
     }
@@ -522,6 +533,8 @@ def daily_attendance(request, year, month, day):
 
     can_submit_correction = (
         not is_future_day and not is_finalized and not pending_for_day(request.user, work_day)
+        # 在籍対象外で記録がない日は申請対象にしない（期間外の旧勤務は訂正できる）
+        and (session is not None or is_employed_on(request.user, work_day))
     )
 
     # ----------------------------------------------
@@ -585,16 +598,13 @@ def daily_attendance(request, year, month, day):
         )
 
     # ----------------------------------------------
-    # 月次一覧のページ番号を引き継ぐ
+    # 04章：E02 の同じ年月・日付の行へ戻る
     # ----------------------------------------------
 
-    return_page = request.GET.get(
-        "page",
-        "1",
-    )
+    return_anchor = f"day-{work_day.isoformat()}"
 
-    if not (return_page.isascii() and return_page.isdecimal()):
-        return_page = "1"
+    # 04章：「記録なし」と「在籍対象外」を区別する
+    out_of_employment = session is None and not is_employed_on(request.user, work_day)
 
     # ----------------------------------------------
     # テンプレートへ渡す情報
@@ -610,7 +620,8 @@ def daily_attendance(request, year, month, day):
         "original_events": original_events,
         "corrections": corrections,
         "month_query": month_start.strftime("%Y-%m"),
-        "return_page": return_page,
+        "return_anchor": return_anchor,
+        "out_of_employment": out_of_employment,
         "correction_form": CorrectionValuesForm(initial={
             "clock_in_at": session.clock_in_at if session else None,
             "clock_out_at": session.clock_out_at if session else None,

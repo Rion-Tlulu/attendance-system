@@ -10,12 +10,13 @@ LOWER = "abcdefghjkmnpqrstuvwxyz"
 DIGITS = "23456789"
 PASSWORD_ALPHABET = UPPER + LOWER + DIGITS
 
-INITIAL_PASSWORD_LENGTH = 20
+# 11・15章：初期・再発行パスワードは 16 文字。
+INITIAL_PASSWORD_LENGTH = 16
 INITIAL_PASSWORD_LIFETIME = timedelta(hours=72)
 
 
 def generate_initial_password():
-    """大文字・小文字・数字を各1文字以上含む、20文字の安全な乱数。"""
+    """大文字・小文字・数字を各1文字以上含む、16文字の安全な乱数。"""
     chars = [
         secrets.choice(UPPER),
         secrets.choice(LOWER),

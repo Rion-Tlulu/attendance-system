@@ -260,6 +260,30 @@ p {
   cursor: pointer;
 }
 
+/* 社員画面・管理者画面のヘッダー右上のログアウト（04・05・21章） */
+.topbar-logout__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  border: 1.5px solid var(--line-strong) !important;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.topbar-logout__button:hover {
+  border-color: var(--green-800) !important;
+  color: var(--green-950);
+  text-decoration: underline;
+}
+
+.topbar-logout__button:focus-visible {
+  outline: 3px solid var(--green-800);
+  outline-offset: 2px;
+}
+
 .app-notification-link {
   position: relative;
   display: inline-flex;
@@ -3512,6 +3536,11 @@ details.card.audit-card > summary {
   margin-left: auto;
 }
 
+/* 種別・状態のバッジを dt/dd で囲んでも、バッジを直接の flex 要素として並べる */
+.detail-head__badges dd {
+  display: contents;
+}
+
 .small-label {
   font-size: 17px !important;
 }
@@ -4475,7 +4504,10 @@ details.card.audit-card > summary {
   }
 
   .month-field {
-    flex: 1;
+    /* Firefox は type="month" 非対応で文字入力になり、既定の幅（約20文字）が行の最小幅を押し広げる。
+       基準幅を 0 にして、ボタンの横の残りの幅だけを使う。 */
+    flex: 1 1 0;
+    width: 0 !important;
     min-width: 0;
     font-size: 17px !important;
   }
@@ -4701,11 +4733,11 @@ details.card.audit-card > summary {
   }
 
   .app-topbar:not(.app-topbar--auth) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: 52px 40px;
     grid-template-areas:
-      "menu brand bell"
-      "role user switch";
+      "menu brand bell logout"
+      "role user switch switch";
     align-items: center;
     column-gap: 10px;
     padding: 4px 12px 4px;
@@ -4724,17 +4756,25 @@ details.card.audit-card > summary {
     content: "";
   }
 
+  /* システム名は 1〜2 列目にまたがって置き、メニューボタン（1列目）の幅だけ左を空ける。
+     1列目の幅は2段目の「社員画面／管理者画面」の表示で決まるため、それに左右されないようにする。 */
   .app-topbar .brand {
     grid-row: 1;
-    grid-column: 1 / -1;
-    justify-self: center;
-    max-width: calc(100% - 128px);
+    grid-column: 1 / 3;
+    justify-self: stretch;
+    max-width: 100%;
+    padding-left: 50px;
     margin: 0;
     overflow: hidden;
     font-size: 20px;
     text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* ログイン画面などのヘッダー（メニューボタンなし）では左を空けない */
+  .app-topbar--auth .brand {
+    padding-left: 0;
   }
 
   .app-menu-toggle {
@@ -4866,7 +4906,40 @@ details.card.audit-card > summary {
 
   /* 切替リンクがない社員は、氏名を右端まで使う */
   .app-topbar:not(:has(.topbar-switch)) .topbar-user {
-    grid-column: 2 / 4;
+    grid-column: 2 / 5;
+  }
+
+  /* 右上のログアウトは狭い画面でも文字付きで表示し、メニュー内に隠さない */
+  .topbar-logout--app {
+    grid-area: logout;
+    justify-self: end;
+    padding: 0 !important;
+  }
+
+  .topbar-logout--app .topbar-logout__button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 56px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 12px;
+    line-height: 1.1;
+  }
+
+  .topbar-logout--app .topbar-logout__button i {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 400px) {
+  .app-topbar:not(.app-topbar--auth) {
+    column-gap: 6px;
+  }
+
+  .app-topbar .brand {
+    font-size: 16px;
   }
 }
 
@@ -5047,5 +5120,203 @@ details.card.audit-card > summary {
   *::after {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+/* C01：ログイン情報を保存する（11章） */
+.login-remember {
+  margin-top: 4px;
+}
+
+.login-remember__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.login-remember__label input[type="checkbox"] {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--green-800);
+}
+
+/* C01：打刻後の結果案内（04章。一度だけ表示） */
+.flash--clock-result {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* E02・A04：前月・当月・翌月の切替（04章） */
+.month-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.month-switch .btn {
+  min-height: 44px;
+}
+
+/* ==========================================================================
+   通知の種別タグ（13章 N01〜N04）
+   色は補助。種別名の文字とアイコン（形）を必ず併用する（10章）。
+   文字色は各背景に対して 4.5:1 以上、枠線は 3:1 以上を確保する。
+   ========================================================================== */
+
+.kind-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 12px 3px 10px;
+  border: 1.5px solid currentcolor;
+  border-left-width: 6px;
+  border-radius: var(--radius-sm);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.kind-tag i {
+  font-size: 14px;
+}
+
+.kind-tag--sm {
+  min-height: 26px;
+  padding: 2px 10px 2px 8px;
+  border-left-width: 5px;
+  font-size: 13px;
+}
+
+.kind-tag--sm i {
+  font-size: 12px;
+}
+
+/* N01 修正申請の到着：青 */
+.kind-tag--submitted {
+  background: #e8f1fb;
+  color: #1b4f8a;
+}
+
+/* N02 申請の処理結果（承認）：緑 */
+.kind-tag--approved {
+  background: #e6f4ea;
+  color: #1d6237;
+}
+
+/* N02 申請の処理結果（差戻し）：橙 */
+.kind-tag--returned {
+  background: #fdf1e3;
+  color: #8a4100;
+}
+
+/* N03 未完了記録の確認：赤 */
+.kind-tag--incomplete {
+  background: #fdeceb;
+  color: #a1251b;
+}
+
+/* N04 月次確定と解除：紫 */
+.kind-tag--monthly {
+  background: #f1ecf9;
+  color: #57348c;
+}
+
+/* その他のお知らせ：灰 */
+.kind-tag--info {
+  background: #f2f1ee;
+  color: #4a4843;
+}
+
+/* 業務上の対応状況（既読とは別に表示する。14章） */
+.workflow-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.workflow-tag i {
+  font-size: 12px;
+}
+
+.workflow-tag--action {
+  border: 1.5px solid #a1251b;
+  background: #fff;
+  color: #a1251b;
+}
+
+.workflow-tag--done {
+  border: 1.5px solid #6b6964;
+  background: #f2f1ee;
+  color: #4a4843;
+}
+
+.notice-list-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.notice-list-item__head .notice-list-item__time {
+  color: var(--muted);
+}
+
+.notice-card__kind {
+  margin: 0 0 6px 24px;
+}
+
+@media (max-width: 600px) {
+  .kind-tag {
+    font-size: 14px;
+    white-space: normal;
+  }
+}
+
+/* 通知一覧：既読・対応状況の列幅をそろえ、区切り線の位置を全件で一致させる（PC 幅） */
+@media (min-width: 601px) {
+  .notice-list-item__state {
+    box-sizing: content-box;
+    width: 7.5rem;
+  }
+}
+
+/* スマートフォン幅（400px 以下）のヘッダー：システム名と氏名をできるだけ省略せずに表示する */
+@media (max-width: 400px) {
+  /* メニューボタンはアイコンのみ（文字は読み上げ用）。旧レイアウト用の最小幅 58px を打ち消す */
+  .app-topbar:not(.app-topbar--auth) .app-menu-toggle {
+    width: 44px;
+    min-width: 44px;
+  }
+
+  .app-topbar:not(.app-topbar--auth) .brand {
+    font-size: 15px;
+    font-feature-settings: "palt";
+    letter-spacing: 0;
+  }
+
+  .topbar-logout--app .topbar-logout__button {
+    min-width: 0;
+    padding: 0 4px;
+  }
+
+  /* 管理者は2段目に「社員画面へ」があるため、社員番号を省いて氏名を優先する
+     （社員番号は「アカウントと使い方」で確認できる） */
+  .app-topbar:has(.topbar-switch) .topbar-user__id {
+    display: none;
   }
 }

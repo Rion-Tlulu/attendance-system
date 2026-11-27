@@ -6,6 +6,7 @@
     <header class="page-head">
         <div>
             <a class="back-link" href="{% url 'management:corrections' %}{% if request.session.a02_return_query %}?{{ request.session.a02_return_query }}{% endif %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> 申請一覧へ</a>
+            {% if a04_return_url %}<a class="back-link" href="{{ a04_return_url }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> 月次詳細へ戻る</a>{% endif %}
             <h1>申請の審査</h1>
         </div>
     </header>

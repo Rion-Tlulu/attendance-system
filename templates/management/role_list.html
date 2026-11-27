@@ -42,7 +42,7 @@
                         <td>{{ employee.employee_number }}</td>
                         <td>{% if employee.is_active %}<span class="badge badge--sm">利用中</span>{% else %}<span class="badge badge--sm badge--gray">停止中</span>{% endif %}</td>
                         <td>{% if employee.is_business_admin %}業務管理者{% else %}一般社員{% endif %}</td>
-                        <td><a class="btn btn--sm btn--outline" href="{% url 'management:employee_role' employee.pk %}" aria-label="{{ employee.display_name }}の権限を確認・変更">権限を変更</a></td>
+                        <td><a class="btn btn--sm btn--outline" href="{% url 'management:employee_role' employee.pk %}" aria-label="権限を変更：{{ employee.display_name }}">権限を変更</a></td>
                     </tr>
                     {% empty %}
                     <tr><td colspan="5" class="empty-cell">対象社員はいません。</td></tr>
@@ -59,7 +59,7 @@
                     <dt>利用状態</dt><dd>{% if employee.is_active %}利用中{% else %}停止中{% endif %}</dd>
                     <dt>管理権限</dt><dd>{% if employee.is_business_admin %}業務管理者{% else %}一般社員{% endif %}</dd>
                 </dl>
-                <a class="btn btn--sm btn--outline" href="{% url 'management:employee_role' employee.pk %}" aria-label="{{ employee.display_name }}の権限を確認・変更">変更</a>
+                <a class="btn btn--sm btn--outline" href="{% url 'management:employee_role' employee.pk %}" aria-label="変更：{{ employee.display_name }}の権限">変更</a>
             </article>
             {% empty %}
             <p class="muted">対象社員はいません。</p>

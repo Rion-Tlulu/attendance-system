@@ -2,10 +2,14 @@
 
 import csv
 import io
-from datetime import datetime
+from calendar import monthrange
+from collections import Counter
+from datetime import date, datetime
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.core import signing
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
@@ -27,59 +31,178 @@ def _jst(value):
     return timezone.localtime(datetime.fromisoformat(value)).strftime("%Y-%m-%d %H:%M:%S") if value else ""
 
 
-def create_export_batch(actor, employees, target_month):
-    """Caller holds a transaction; freeze the selected closing versions."""
-    ids = [item.pk for item in employees]
-    if not ids:
-        raise ValueError("対象社員がいません。")
-    closings = list(MonthlyClosing.objects.select_for_update().filter(
-        employee_id__in=ids, target_month=target_month,
+def export_roster(employees, closings):
+    """The identities shown to the operator, paired with the versions being confirmed."""
+    roster = []
+    for employee in sorted(employees, key=lambda item: item.pk):
+        closing = closings.get(employee.pk)
+        frozen = (closing.snapshot or {}) if closing else {}
+        roster.append({
+            "employee_id": employee.pk,
+            "closing_id": closing.pk if closing else None,
+            "version": closing.version if closing else None,
+            "employee_number": frozen.get("employee_number", employee.employee_number),
+            "name": frozen.get("name", employee.display_name),
+            "department": frozen.get("department", employee.department),
+        })
+    return roster
+
+
+def export_confirmation(actor_id, target_month, roster):
+    payload = {"actor": actor_id, "month": target_month.isoformat(), "roster": roster}
+    return signing.Signer(salt="management.export-confirmation").sign_object(payload)
+
+
+def verify_export_confirmation(token, actor_id, target_month, roster):
+    try:
+        payload = signing.Signer(salt="management.export-confirmation").unsign_object(token or "")
+    except (signing.BadSignature, ValueError):
+        payload = None
+    if payload != {"actor": actor_id, "month": target_month.isoformat(), "roster": roster}:
+        raise ValueError("対象社員・対象月・確定版を再確認してから出力IDを作成してください。")
+
+
+def lock_export_actor(actor_id):
+    actor = get_object_or_404(get_user_model().objects.select_for_update(), pk=actor_id)
+    if not actor.is_active or not actor.is_business_admin:
+        raise PermissionDenied
+    return actor
+
+
+def export_closings(employees, target_month, *, lock=False):
+    queryset = MonthlyClosing.objects.filter(
+        employee_id__in=[employee.pk for employee in employees],
+        target_month=target_month,
         status=MonthlyClosing.Status.FINALIZED,
-    ).order_by("employee_id"))
-    if len(closings) != len(ids) or any(
-        not item.snapshot or item.snapshot.get("data_version") != item.version
-        or item.integrity_check_result.get("data_version") != item.version
-        or item.integrity_check_result.get("issue_count") != 0
-        for item in closings
-    ):
-        raise ValueError("現行の確定版がない社員がいます。再照合・再確定してください。")
-    snapshots = [item.snapshot for item in closings]
-    if any(not snapshot.get("daily") for snapshot in snapshots):
-        raise ValueError("対象月に在籍日がない確定版を含むため出力できません。")
-    numbers = [item["employee_number"] for item in snapshots]
-    if len(numbers) != len(set(numbers)):
-        raise ValueError("確定版の社員番号が重複しています。番号訂正後に再確定してください。")
-    for employee in employees:
-        if month_integrity_issues(employee, target_month):
-            raise ValueError(f"{employee.employee_number} の勤務に不整合があります。")
-    return ExportBatch.objects.create(
-        created_by=actor, target_month=target_month,
-        manifest=[{"employee_id": item.employee_id, "closing_id": item.pk,
-                   "version": item.version} for item in closings],
+    ).order_by("employee_id")
+    if lock:
+        queryset = queryset.select_for_update()
+    return {closing.employee_id: closing for closing in queryset}
+
+
+def frozen_dates(snapshot):
+    return tuple(
+        date.fromisoformat(snapshot[field]) if snapshot.get(field) else None
+        for field in ("hire_date", "leave_date")
     )
 
 
-def current_snapshots(batch):
-    """Reject either file if any member has been reopened or recertified."""
+def export_snapshot_error(closing, target_month):
+    if closing is None or closing.status != MonthlyClosing.Status.FINALIZED:
+        return "現行の確定版がありません。"
+    snapshot = closing.snapshot or {}
+    integrity = closing.integrity_check_result or {}
+    if (snapshot.get("data_version") != closing.version
+            or integrity.get("data_version") != closing.version
+            or integrity.get("issue_count") != 0):
+        return "確定版が未検査か、不整合があります。再照合・再確定してください。"
+    hire, leave = frozen_dates(snapshot)
+    month_end = target_month.replace(day=monthrange(target_month.year, target_month.month)[1])
+    if (not snapshot.get("daily") or (hire and hire > month_end)
+            or (leave and leave < target_month)):
+        return "確定版に対象月の在籍日がありません。"
+    return ""
+
+
+def duplicate_snapshot_numbers(target_month, numbers):
+    # 対象範囲外の社員との同月の番号重複も、旧データの引継ぎ時には出力を止める（11章）。
+    stored_numbers = MonthlyClosing.objects.filter(
+        target_month=target_month, status=MonthlyClosing.Status.FINALIZED,
+        snapshot__employee_number__in=numbers,
+    ).values_list("snapshot__employee_number", flat=True)
+    counts = Counter(stored_numbers)
+    return {number for number in numbers if counts[number] > 1}
+
+
+def export_issues(employees, closings, target_month):
+    issues = {}
+    numbers = [
+        closing.snapshot.get("employee_number") for closing in closings.values()
+        if closing.snapshot and closing.snapshot.get("employee_number")
+    ]
+    duplicate_numbers = duplicate_snapshot_numbers(target_month, numbers)
+    for employee in employees:
+        closing = closings.get(employee.pk)
+        snapshot = (closing.snapshot or {}) if closing else {}
+        issue = export_snapshot_error(closing, target_month)
+        if not issue:
+            if snapshot.get("employee_number") in duplicate_numbers:
+                issue = "確定版の社員番号が重複しています。番号訂正後に再確定してください。"
+            elif month_integrity_issues(employee, target_month, dates=frozen_dates(snapshot)):
+                issue = "勤務に不整合があります。再照合・再確定してください。"
+        if issue:
+            issues[employee.pk] = issue
+    return issues
+
+
+def create_export_batch(actor, employees, target_month, *, confirmation=None):
+    """Caller holds a transaction; freeze the confirmed closing versions."""
+    if not employees:
+        raise ValueError("対象社員がいません。")
+    closings = export_closings(employees, target_month, lock=True)
+    roster = export_roster(employees, closings)
+    if confirmation is not None:
+        verify_export_confirmation(confirmation, actor.pk, target_month, roster)
+    issues = export_issues(employees, closings, target_month)
+    if issues:
+        raise ValueError(" ".join(
+            f"{item['employee_number']}（{item['name']}）: {issues[item['employee_id']]}"
+            for item in roster if item["employee_id"] in issues
+        ))
+    return ExportBatch.objects.create(
+        created_by=actor, target_month=target_month,
+        manifest=[{"employee_id": closing.employee_id, "closing_id": closing.pk,
+                   "version": closing.version} for closing in closings.values()],
+    )
+
+
+def invalidate_batches_for_closing(closing):
+    """Keep the first invalidation time and reason, even after the month is recertified."""
+    batches = ExportBatch.objects.filter(target_month=closing.target_month, invalidated_at__isnull=True)
+    affected = [
+        pk for pk, manifest in batches.values_list("pk", "manifest").iterator()
+        if any(item["closing_id"] == closing.pk for item in manifest)
+    ]
+    batches.filter(pk__in=affected).update(
+        invalidated_at=closing.unlocked_at,
+        invalidation_reason="対象社員の月次確定が解除されました。新しい出力IDで両方を取得してください。",
+    )
+
+
+def current_snapshots(batch, *, lock=True):
+    """Reject either file if any member has been reopened, recertified or blocked."""
+    if batch.invalidated_at:
+        raise ValueError(batch.invalidation_reason)
     manifest = batch.manifest
     ids = [item["closing_id"] for item in manifest]
-    closings = {
-        item.pk: item for item in MonthlyClosing.objects.select_for_update().filter(pk__in=ids)
-    }
+    queryset = MonthlyClosing.objects.filter(pk__in=ids).order_by("employee_id")
+    if lock:
+        queryset = queryset.select_for_update()
+        # 解除と同じ順序で、確定行のロックを取ってから出力IDの状態を読み直す。
+    closings = {closing.pk: closing for closing in queryset}
+    if lock:
+        batch.refresh_from_db(fields=["invalidated_at", "invalidation_reason"])
+        if batch.invalidated_at:
+            raise ValueError(batch.invalidation_reason)
     snapshots = []
+    if not manifest:
+        raise ValueError("出力IDに対象社員が記録されていません。")
     for item in manifest:
         closing = closings.get(item["closing_id"])
         if (closing is None or closing.status != MonthlyClosing.Status.FINALIZED
-                or closing.version != item["version"] or not closing.snapshot
-                or closing.snapshot.get("data_version") != closing.version
-                or closing.integrity_check_result.get("data_version") != closing.version
-                or closing.integrity_check_result.get("issue_count") != 0):
+                or closing.version != item["version"] or closing.target_month != batch.target_month
+                or closing.employee_id != item["employee_id"]):
             raise ValueError("出力IDの確定版が変更されました。新しい出力IDで両方を取得してください。")
-        if month_integrity_issues(closing.employee, batch.target_month):
-            raise ValueError("勤務の不整合があります。再照合・再確定してください。")
-        if not closing.snapshot.get("daily"):
-            raise ValueError("対象月に在籍日がない確定版は出力できません。")
-        snapshots.append(closing.snapshot)
+        snapshots.append(closing.snapshot or {})
+    by_employee = {closing.employee_id: closing for closing in closings.values()}
+    employees = [closing.employee for closing in closings.values()]
+    issues = export_issues(employees, by_employee, batch.target_month)
+    if issues:
+        raise ValueError(" ".join(
+            f"{(closing.snapshot or {}).get('employee_number', closing.employee.employee_number)}: "
+            f"{issues[closing.employee_id]}"
+            for closing in closings.values() if closing.employee_id in issues
+        ))
     return snapshots
 
 
@@ -116,6 +239,12 @@ def write_snapshot_csv(snapshots, output_format):
 @require_GET
 def batch_detail(request, output_id):
     batch = get_object_or_404(ExportBatch, output_id=output_id)
+    try:
+        current_snapshots(batch, lock=False)
+    except ValueError as exc:
+        return render(request, "management/export_batch.html", {
+            "batch": batch, "invalidation_reason": str(exc),
+        })
     return render(request, "management/export_batch.html", {"batch": batch})
 
 
@@ -127,7 +256,8 @@ def batch_download(request, output_id, output_format):
         return HttpResponseBadRequest("出力種別が不正です。")
     try:
         with transaction.atomic():
-            return _batch_download(request, output_id, output_format)
+            actor = lock_export_actor(request.user.pk)
+            return _batch_download(request, actor, output_id, output_format)
     except SAVE_FAILURE_ERRORS:
         log_save_failure("batch_download", output_id=str(output_id), output_format=output_format)
         batch = get_object_or_404(ExportBatch, output_id=output_id)
@@ -136,13 +266,29 @@ def batch_download(request, output_id, output_format):
         }, status=503)
 
 
-def _batch_download(request, output_id, output_format):
-    batch = get_object_or_404(ExportBatch.objects.select_for_update(), output_id=output_id)
+def _batch_download(request, actor, output_id, output_format):
+    batch = get_object_or_404(ExportBatch, output_id=output_id)
     try:
         snapshots = current_snapshots(batch)
     except ValueError as exc:
+        if batch.invalidated_at is None:
+            invalidated_at = timezone.now()
+            ExportBatch.objects.filter(pk=batch.pk, invalidated_at__isnull=True).update(
+                invalidated_at=invalidated_at, invalidation_reason=str(exc),
+            )
+            batch.refresh_from_db(fields=["invalidated_at", "invalidation_reason"])
+        # 08章：取得履歴は出力ID・種別・取得者・日時・成否を記録する（失敗も残す）。
+        AuditLog.objects.create(
+            actor=actor, action=AuditLog.Action.CSV_EXPORT,
+            target_model="ExportBatch", target_id=str(batch.output_id),
+            before_data={}, after_data={"downloaded": output_format, "result": "failed"},
+            reason="確定版CSVの取得（失敗）",
+            details={"output_id": str(batch.output_id), "format": output_format,
+                     "target_month": batch.target_month.isoformat(), "manifest": batch.manifest,
+                     "result": "failed", "failure_reason": str(exc)},
+        )
         return render(request, "management/export_batch.html", {
-            "batch": batch, "error": str(exc),
+            "batch": batch, "invalidation_reason": batch.invalidation_reason,
         }, status=409)
     response = HttpResponse(write_snapshot_csv(snapshots, output_format), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = (
@@ -150,12 +296,13 @@ def _batch_download(request, output_id, output_format):
     )
     response["Cache-Control"] = "no-store"
     AuditLog.objects.create(
-        actor=request.user, action=AuditLog.Action.CSV_EXPORT,
+        actor=actor, action=AuditLog.Action.CSV_EXPORT,
         target_model="ExportBatch", target_id=str(batch.output_id),
-        before_data={}, after_data={"downloaded": output_format},
+        before_data={}, after_data={"downloaded": output_format, "result": "success"},
         reason="確定版CSVの取得",
         details={"output_id": str(batch.output_id), "format": output_format,
-                 "target_month": batch.target_month.isoformat(), "manifest": batch.manifest},
+                 "target_month": batch.target_month.isoformat(), "manifest": batch.manifest,
+                 "result": "success"},
     )
     return response
 
@@ -164,17 +311,20 @@ def _batch_download(request, output_id, output_format):
 @business_admin_required
 @require_POST
 def single_month_batch(request, employee_id, year, month):
-    from datetime import date
     try:
         target_month = date(year, month, 1)
     except ValueError:
         return HttpResponseBadRequest("対象月が不正です。")
     try:
         with transaction.atomic():
+            actor = lock_export_actor(request.user.pk)
             employee = get_object_or_404(
                 get_user_model().objects.select_for_update(), pk=employee_id,
+                is_staff=False, is_superuser=False,
             )
-            batch = create_export_batch(request.user, [employee], target_month)
+            batch = create_export_batch(
+                actor, [employee], target_month, confirmation=request.POST.get("confirmation", ""),
+            )
     except ValueError as exc:
         return HttpResponseBadRequest(str(exc))
     except SAVE_FAILURE_ERRORS:

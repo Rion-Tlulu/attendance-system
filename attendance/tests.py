@@ -630,15 +630,112 @@ class ClockActionTests(TestCase):
             },
         )
 
+        # 04章：保存成功後はセッションを無効化して C01 へ戻す。
         self.assertRedirects(
             response,
-            reverse("attendance:home"),
+            reverse("accounts:login"),
+            fetch_redirect_response=False,
         )
 
         self.assertEqual(
             ClockEvent.objects.count(),
             1,
         )
+
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        # C01 に種別と時刻を一度だけ表示し、氏名・社員番号は含めない。
+        login_page = self.client.get(reverse("accounts:login"))
+        event = ClockEvent.objects.get()
+        recorded = timezone.localtime(event.recorded_at).strftime("%H:%M")
+        self.assertContains(login_page, f"出勤を記録しました {recorded}。ログアウトしました")
+        self.assertContains(login_page, "data-clock-result")
+        self.assertNotContains(login_page, self.employee.employee_number + "）")
+        self.assertNotContains(login_page, self.employee.display_name)
+
+        reloaded = self.client.get(reverse("accounts:login"))
+        self.assertNotContains(reloaded, "出勤を記録しました")
+
+        # 戻る操作などで保護画面を再表示できない。
+        home = self.client.get(reverse("attendance:home"))
+        self.assertEqual(home.status_code, 302)
+        self.assertTrue(home["Location"].startswith(reverse("accounts:login")))
+
+    def test_clock_endpoint_logs_out_for_all_four_kinds(self):
+        """T02：4種類すべてで保存成功後にログアウトし、C01 に種別と時刻を示す。"""
+
+        today = timezone.localdate()
+        steps = (
+            ("clock_in", "出勤", 9, 0),
+            ("break_start", "休憩開始", 12, 0),
+            ("break_end", "休憩終了", 13, 0),
+            ("clock_out", "退勤", 18, 0),
+        )
+        for kind, label, hour, minute in steps:
+            with self.subTest(kind=kind):
+                when = self.dt(today.year, today.month, today.day, hour, minute)
+                with patch("attendance.services.timezone.now", return_value=when):
+                    self.client.force_login(self.employee)
+                    session = WorkSession.objects.filter(employee=self.employee).first()
+                    response = self.client.post(
+                        reverse("attendance:clock_action"),
+                        {
+                            "action": kind,
+                            "operation_id": str(uuid.uuid4()),
+                            "work_date": today.isoformat(),
+                            "session_id": session.pk if session else "",
+                            "session_version": session.version if session else "",
+                        },
+                        follow=True,
+                    )
+                self.assertEqual(response.redirect_chain[-1][0], reverse("accounts:login"))
+                self.assertContains(response, f"{label}を記録しました {hour:02d}:{minute:02d}。ログアウトしました")
+                self.assertNotIn("_auth_user_id", self.client.session)
+
+        self.assertEqual(ClockEvent.objects.filter(work_session__employee=self.employee).count(), 4)
+
+    def test_clock_endpoint_keeps_login_when_not_saved(self):
+        """未保存が確認できた場合はログアウトせず、原因を示す。"""
+
+        self.client.force_login(self.employee)
+
+        response = self.client.post(
+            reverse("attendance:clock_action"),
+            {
+                "action": "clock_out",
+                "operation_id": str(uuid.uuid4()),
+                "work_date": timezone.localdate().isoformat(),
+            },
+        )
+
+        self.assertRedirects(response, reverse("attendance:home"))
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertEqual(ClockEvent.objects.count(), 0)
+
+    def test_clock_replay_returns_original_result_and_logs_out(self):
+        """同じ操作IDの再送は元結果を返し、二重記録しない。"""
+
+        operation_id = str(uuid.uuid4())
+        data = {
+            "action": "clock_in",
+            "operation_id": operation_id,
+            "work_date": timezone.localdate().isoformat(),
+        }
+        self.client.force_login(self.employee)
+        self.client.post(reverse("attendance:clock_action"), data)
+        self.client.force_login(self.employee)
+        response = self.client.post(reverse("attendance:clock_action"), data, follow=True)
+
+        self.assertContains(response, "保存済みの出勤を確認しました")
+        self.assertEqual(ClockEvent.objects.count(), 1)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_home_shows_auto_logout_notice(self):
+        """04章：打刻ボタン付近に「打刻後は自動でログアウトします」と案内する。"""
+
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse("attendance:home"))
+        self.assertContains(response, "打刻後は自動でログアウトします")
 
     def test_other_employee_cannot_reuse_operation_id(self):
         """他人の操作IDを再利用できない。"""
@@ -950,7 +1047,8 @@ class Phase6Tests(TestCase):
         self.assertTrue(report.is_finalized)
         self.assertEqual(report.closing_label, "確定済み")
 
-    def test_seven_day_pagination(self):
+    def test_whole_month_in_one_page_ascending(self):
+        """04章：1日から月末まで日付の昇順で1日1行、1ページに表示する（週で分けない）。"""
         self.client.force_login(self.employee)
 
         response = self.client.get(
@@ -959,34 +1057,44 @@ class Phase6Tests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertNotIn("page_obj", response.context)
 
-        page = response.context["page_obj"]
+        rows = response.context["rows"]
 
-        self.assertEqual(len(page.object_list), 7)
-        self.assertEqual(page.paginator.num_pages, 5)
-        self.assertEqual(
-            page.object_list[0].day,
-            date(2026, 9, 30),
-        )
+        self.assertEqual(len(rows), 30)
+        self.assertEqual(rows[0].day, date(2026, 9, 1))
+        self.assertEqual(rows[-1].day, date(2026, 9, 30))
+        self.assertEqual([row.day for row in rows], sorted(row.day for row in rows))
+        self.assertNotContains(response, "次の7日")
 
-    def test_second_page(self):
+    def test_month_lengths_and_previous_month_link(self):
+        """T03：28・29・30・31日の月を1日から月末まで表示し、「前月」で過去月を開ける。"""
+        self.client.force_login(self.employee)
+
+        for month, days in (("2026-02", 28), ("2028-02", 29), ("2026-09", 30), ("2026-10", 31)):
+            with self.subTest(month=month):
+                response = self.client.get(reverse("attendance:monthly"), {"month": month})
+                self.assertEqual(len(response.context["rows"]), days)
+
+        response = self.client.get(reverse("attendance:monthly"), {"month": "2026-09"})
+        self.assertContains(response, "?month=2026-08")
+        self.assertContains(response, "前月")
+
+    def test_daily_detail_returns_to_same_row(self):
+        """04章：日別詳細からは同じ年月・日付の行へ戻る。"""
         self.client.force_login(self.employee)
 
         response = self.client.get(
-            reverse("attendance:monthly"),
-            {
-                "month": "2026-09",
-                "page": "2",
-            },
+            reverse("attendance:daily", args=[2026, 9, 15])
         )
 
-        page = response.context["page_obj"]
-
-        self.assertEqual(page.number, 2)
-        self.assertEqual(
-            page.object_list[0].day,
-            date(2026, 9, 23),
+        self.assertContains(
+            response,
+            f'{reverse("attendance:monthly")}?month=2026-09#day-2026-09-15',
         )
+
+        monthly = self.client.get(reverse("attendance:monthly"), {"month": "2026-09"})
+        self.assertContains(monthly, 'id="day-2026-09-15"')
 
     def test_original_vs_effective(self):
         day = date(2026, 9, 15)
@@ -1354,23 +1462,20 @@ class E02MonthlyUiTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
 
-    def test_06_pagination_works(self):
-        """日別記録をページ切替できる。"""
+    def test_06_whole_month_without_pagination(self):
+        """日別記録はページ切替なしで対象月の全日を表示する。"""
 
         response = self.client.get(
             self.url,
             {
                 "month": "2026-09",
-                "page": "2",
             },
         )
 
         self.assertEqual(response.status_code, 200)
 
-        self.assertEqual(
-            response.context["page_obj"].number,
-            2,
-        )
+        self.assertEqual(len(response.context["rows"]), 30)
+        self.assertNotContains(response, "日別勤務記録のページ切替")
 
 
 # E03 日別詳細
@@ -2065,9 +2170,14 @@ class Version143RulesTests(TestCase):
         self.assertEqual(csv_safe(""), "")
 
     def test_employment_profile_can_clear_legacy_retirement_date(self):
+        """退職日を解除したら、以前の退職日が復活しない（在籍日の正本は雇用情報だけ）。"""
+        self.employee.hire_date = date(2024, 1, 1)
         self.employee.retirement_date = date(2024, 1, 31)
-        self.employee.save(update_fields=["retirement_date"])
-        EmploymentInfo.objects.create(
-            employee=self.employee, hire_date=date(2024, 1, 1), leave_date=None,
+        self.employee.save(update_fields=["hire_date", "retirement_date"])
+        self.assertEqual(
+            EmploymentInfo.objects.get(employee=self.employee).leave_date, date(2024, 1, 31),
         )
+        EmploymentInfo.objects.filter(employee=self.employee).update(leave_date=None)
+        self.employee.refresh_from_db()
         self.assertEqual(employment_dates(self.employee), (date(2024, 1, 1), None))
+        self.assertIsNone(self.employee.retirement_date)

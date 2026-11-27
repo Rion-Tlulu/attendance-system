@@ -6,19 +6,41 @@ from .models import WorkSession
 
 
 def employment_dates(employee):
-    profile = getattr(employee, "employement_info", None)
-    # 雇用情報がある場合はその空欄も確定値として扱う。退職日の解除後に
-    # 旧アカウント側の値が復活しないようにする。
-    hire_date = profile.hire_date if profile else employee.hire_date
-    leave_date = profile.leave_date if profile else employee.retirement_date
-    return hire_date, leave_date
+    """在籍期間（入社日・退社日）を返す。正本は雇用情報（management.EmploymentInfo）。
+
+    雇用情報がない社員（技術管理用アカウントなど）は (None, None) ＝期間の制限なし。
+    """
+    profile = getattr(employee, "employment_info", None)
+    if profile is None:
+        return None, None
+    return profile.hire_date, profile.leave_date
 
 
-def is_employed_on(employee, work_day):
-    hire_date, leave_date = employment_dates(employee)
+def is_employed_on(employee, work_day, *, dates=None):
+    hire_date, leave_date = employment_dates(employee) if dates is None else dates
     # Pre-migration accounts may not yet have a verified hire date. New accounts
     # require one; retain their existing records until an administrator fills it.
     return bool((hire_date is None or hire_date <= work_day) and (leave_date is None or work_day <= leave_date))
+
+
+def finalized_months_changed_by_dates(employee, old_dates, new_dates):
+    """在籍日の変更で、在籍対象かどうかが変わる日を含む確定済みの月（U05）。
+
+    確定版は直接上書きしないため、該当月を先に理由付きで解除してから在籍日を変更する。
+    """
+    from .models import MonthlyClosing
+
+    months = []
+    for target_month in MonthlyClosing.objects.filter(
+        employee=employee, status=MonthlyClosing.Status.FINALIZED,
+    ).order_by("target_month").values_list("target_month", flat=True):
+        last = calendar.monthrange(target_month.year, target_month.month)[1]
+        if any(
+            is_employed_on(employee, day, dates=old_dates) != is_employed_on(employee, day, dates=new_dates)
+            for day in (target_month.replace(day=number) for number in range(1, last + 1))
+        ):
+            months.append(target_month)
+    return months
 
 
 def employed_during_month(employee, target_month):
@@ -52,8 +74,9 @@ def overlapping_sessions(employee, start, end, *, exclude_session_id=None):
     return conflicts
 
 
-def month_integrity_issues(employee, target_month):
-    """Find every invalid effective session belonging to the target month."""
+def month_integrity_issues(employee, target_month, *, dates=None):
+    """Find invalid effective sessions, using the frozen employment dates when supplied."""
+    dates = employment_dates(employee) if dates is None else dates
     issues = []
     sessions = WorkSession.objects.filter(
         employee=employee,
@@ -61,7 +84,7 @@ def month_integrity_issues(employee, target_month):
         work_date__month=target_month.month,
     ).exclude(status=WorkSession.Status.NO_RECORD).prefetch_related("break_intervals")
     for session in sessions:
-        if not is_employed_on(employee, session.work_date):
+        if not is_employed_on(employee, session.work_date, dates=dates):
             issues.append((session.work_date, "在籍期間外"))
         start, end = session.clock_in_at, session.clock_out_at
         if start is None or (end is not None and end < start):

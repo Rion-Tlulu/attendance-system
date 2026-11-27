@@ -10,14 +10,26 @@
     </header>
     <section class="card card--pad-lg" aria-label="出力条件">
         {% if summary %}
+        <p>対象月 {{ summary.month|date:"Y年n月" }}</p>
         <div class="stat-grid">
             <div><span class="stat-label">対象</span><span class="stat-value">{{ summary.total_count }}<small>人</small></span></div>
             <div><span class="stat-label">確定済み</span><span class="stat-value">{{ summary.finalized_count }}<small>人</small></span></div>
             <div><span class="stat-label">未確定</span><span class="stat-value{% if summary.unfinalized_count %} text-danger{% endif %}">{{ summary.unfinalized_count }}<small>人</small></span></div>
         </div>
+        <div class="table-wrap" role="region" aria-label="CSVの対象社員" tabindex="0">
+            <table class="data-table">
+                <thead><tr><th scope="col">社員番号</th><th scope="col">氏名</th><th scope="col">部署</th><th scope="col">出力の可否</th></tr></thead>
+                <tbody>
+                    {% for row in summary.roster %}
+                    <tr><td>{{ row.employee_number }}</td><td>{{ row.name }}</td><td>{{ row.department|default:"部署未設定" }}</td><td>{{ row.issue|default:"出力可" }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% endif %}
         <form method="post" novalidate>
             {% csrf_token %}
+            {% if summary.confirmation %}<input type="hidden" name="confirmation" value="{{ summary.confirmation }}">{% endif %}
             {% if form.non_field_errors %}<div class="notice-box notice-box--error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><div>{{ form.non_field_errors }}</div></div>{% endif %}
             <div class="form-row field">
                 <label class="form-row__label" for="{{ form.month.id_for_label }}">{{ form.month.label }}</label>
@@ -37,7 +49,7 @@
             </div>
             <div class="btn-row btn-row--split">
                 <button class="btn btn--md btn--outline" type="submit" name="mode" value="preview">対象を確認する</button>
-                <button class="btn btn--md" type="submit" name="mode" value="create">出力IDを作成する</button>
+                {% if summary.confirmation %}<button class="btn btn--md" type="submit" name="mode" value="create">出力IDを作成する</button>{% endif %}
             </div>
         </form>
     </section>

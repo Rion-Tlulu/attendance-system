@@ -8,9 +8,9 @@
 - 開発用settings.pyを変更しない
 - 秘密鍵とDBの配置先は環境変数から取得
 - HTTPSでの運用を前提とする
-- DB は SQLite の db.sqlite3（既定はプロジェクト直下。移す場合だけ
-  DJANGO_SQLITE_PATH に永続ローカル領域の絶対パスを指定）
-- バックアップは scripts/backup_sqlite.py（SQLite Online Backup API）
+- DB：ポートフォリオ版のため、開発と同じ SQLite だけを使う（PostgreSQL は使わない）。
+  既定はプロジェクト直下の db.sqlite3。移す場合は DJANGO_SQLITE_PATH に絶対パスを指定する。
+- バックアップ：scripts/backup_sqlite.py（SQLite Online Backup API）
 """
 
 import os
@@ -85,13 +85,19 @@ CSRF_TRUSTED_ORIGINS = comma_separated_env("DJANGO_CSRF_TRUSTED_ORIGINS")
 # データベース
 # ==========================================
 
-# 本番も SQLite を継続使用する（要件定義書 v1.5.7 11章）。
+# ポートフォリオ版のため、DB は開発と同じ SQLite だけを使う（PostgreSQL は使わない）。
 # DB は単一ホストの永続ローカル領域に置き、公開先やネットワーク共有に置かない。
-# トランザクション方式とロック待ちは開発用 settings.py と同じ値を使う。
+# トランザクション方式とロック待ちは settings.py と同じ値（IMMEDIATE・20秒）を使う。
+
+DB_ENGINE = os.environ.get("DJANGO_DB_ENGINE", "sqlite").strip().lower() or "sqlite"
+
+if DB_ENGINE != "sqlite":
+    # 以前の環境変数（DJANGO_DB_ENGINE=postgresql）が残っている場合に、黙って SQLite で起動しない。
+    raise ImproperlyConfigured("このアプリは SQLite だけに対応しています。DJANGO_DB_ENGINE を外してください。")
 
 
 def sqlite_database_path():
-    """本番 SQLite の配置先を検証して返す。"""
+    """SQLite の配置先を検証して返す。"""
 
     raw = os.environ.get("DJANGO_SQLITE_PATH", "").strip() or str(BASE_DIR / "db.sqlite3")
     path = Path(raw)
@@ -122,7 +128,7 @@ DATABASES = {
 }
 
 if DATABASES["default"]["OPTIONS"].get("transaction_mode") != "IMMEDIATE":
-    raise ImproperlyConfigured("本番の SQLite は IMMEDIATE 方式で開始してください。")
+    raise ImproperlyConfigured("SQLite は IMMEDIATE 方式で開始してください。")
 
 
 # ==========================================
@@ -164,8 +170,32 @@ SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
 if SECURE_HSTS_SECONDS < 0:
     raise ImproperlyConfigured("DJANGO_HSTS_SECONDS は0以上にしてください。")
 
-SECURE_HSTS_INCLUDE_SUBDOMAINS = False
-SECURE_HSTS_PRELOAD = False
+
+
+def env_flag(name, default=False):
+    """true / false の環境変数を真偽値で返す（未設定なら default）。"""
+
+    value = os.environ.get(name, "").strip().lower()
+    if not value:
+        return default
+    if value not in {"true", "false"}:
+        raise ImproperlyConfigured(f"{name} は true または false を指定してください。")
+    return value == "true"
+
+
+# サブドメインを含めた HTTPS 化と、ブラウザーのプリロード一覧への登録は、
+# 社内ドメインの運用方針が決まってから有効にする（既定は無効）。
+# 有効にすると取り消しに時間がかかる（ブラウザーが長期間記憶する）ため、
+# 全サブドメインが HTTPS で提供されていることを確認してから true にすること。
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_flag("DJANGO_HSTS_INCLUDE_SUBDOMAINS")
+SECURE_HSTS_PRELOAD = env_flag("DJANGO_HSTS_PRELOAD")
+
+if SECURE_HSTS_PRELOAD and (not SECURE_HSTS_INCLUDE_SUBDOMAINS or SECURE_HSTS_SECONDS < 31536000):
+    # プリロード一覧の登録条件（includeSubDomains と1年以上の max-age）を満たさない設定を防ぐ。
+    raise ImproperlyConfigured(
+        "DJANGO_HSTS_PRELOAD=true には DJANGO_HSTS_INCLUDE_SUBDOMAINS=true と "
+        "DJANGO_HSTS_SECONDS=31536000 以上が必要です。"
+    )
 
 MIDDLEWARE += ["config.security.ContentSecurityPolicyMiddleware"]
 
@@ -185,13 +215,30 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 # ロギング
 # ==========================================
 
+# 11章：障害時に原因を追跡できるよう、日時・レベル・ロガー名を付けて標準エラー出力へ出す。
+# ログファイルの保存先・ローテーション・保存期間はサーバー側（サービス管理や
+# ログ収集の仕組み）で行う（運用ログは90日目安。docs/decisions.md の U06）。
+# パスワード・セッション識別子・認証用秘密情報はログに出さないこと。
+APP_LOG_LEVEL = os.environ.get("DJANGO_APP_LOG_LEVEL", "WARNING").strip().upper() or "WARNING"
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            "format": "%(asctime)s %(levelname)s %(name)s %(message)s",
+        },
+    },
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
+            "formatter": "standard",
         },
+    },
+    # アプリ内のロガー（attendance.*・corrections.*・management.* など）は root へ伝わる。
+    "root": {
+        "handlers": ["console"],
+        "level": APP_LOG_LEVEL,
     },
     "loggers": {
         "django.request": {
@@ -199,7 +246,8 @@ LOGGING = {
             "level": "ERROR",
             "propagate": False,
         },
-        "management": {
+        # CSRF 失敗・不正な Host ヘッダーなど
+        "django.security": {
             "handlers": ["console"],
             "level": "WARNING",
             "propagate": False,

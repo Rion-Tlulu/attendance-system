@@ -34,3 +34,11 @@ staticfiles/
 htmlcov/
 coverage.xml
 .local/
+
+# 画面検証スクリプトの出力（スクリーンショット等）
+scripts/browser_check_output/
+
+# NVDA 読み上げ確認（scripts/nvda_check）の依存・結果
+scripts/nvda_check/node_modules/
+scripts/nvda_check/test-results/
+scripts/nvda_check/nvda-results.json

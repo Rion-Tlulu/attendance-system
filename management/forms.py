@@ -67,9 +67,15 @@ class ReviewForm(forms.Form):
 class MonthClosingForm(forms.Form):
     """記録なしの日の照合確認。"""
 
+    # ブラウザー標準の required を付けると、Chrome は未チェックのチェックボックスを表示した時点で
+    # 「正しくない入力」として支援技術に伝える（NVDA が操作前に「正しくない入力内容」と読む）。
+    # 必須は aria-required と画面の文字で伝え、未チェックの送信はサーバー側の検証で止める。
+    use_required_attribute = False
+
     checked_no_record = forms.BooleanField(
         label="別管理資料との照合を確認した",
         required=True,
+        widget=forms.CheckboxInput(attrs={"aria-required": "true"}),
     )
     reconciliation_token = forms.CharField(required=False, widget=forms.HiddenInput)
 

@@ -27,9 +27,9 @@ def _digest(employee, month):
     employment = list(EmploymentInfo.objects.filter(employee=employee).values_list(
         "hire_date", "leave_date", "department"
     ))
-    payload = [employee.pk, month, employee.hire_date, employee.retirement_date,
-               employee.employee_number, employee.department, employment, sessions,
-               breaks, corrections, closing]
+    # 部署名・在籍日は雇用情報（employment）に含まれる。
+    payload = [employee.pk, month, employee.employee_number, employee.first_name,
+               employee.last_name, employment, sessions, breaks, corrections, closing]
     data = json.dumps(payload, ensure_ascii=False, default=str, sort_keys=True)
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
 

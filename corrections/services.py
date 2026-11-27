@@ -1,7 +1,5 @@
-from datetime import date
 
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -210,19 +208,48 @@ def pending_for_day(employee, work_day):
     return False
 
 
+def correction_work_days(work_date, proposal):
+    """申請が関係する勤務日（移動元と移動先）。移動しない申請は1日。"""
+
+    try:
+        target_day = proposal_work_day(proposal, work_date)
+    except (KeyError, TypeError, CorrectionError):
+        target_day = work_date
+    return {work_date, target_day}
+
+
+def _same_month(day, target_month):
+    return day.year == target_month.year and day.month == target_month.month
+
+
+def pending_corrections_by_employee(employee_ids, target_month):
+    """対象月の勤務日が関係する審査中申請を社員別に返す。
+
+    07章：月をまたぐ勤務日の移動申請は両月に数える（月次確定の停止条件と同じ判定）。
+    戻り値は {社員ID: [申請ID, ...]}（申請日時の新しい順）。
+    """
+
+    result = {}
+    rows = CorrectionRequest.objects.filter(
+        employee_id__in=employee_ids, status=CorrectionRequest.Status.PENDING,
+    ).order_by("-created_at", "-pk").values_list("pk", "employee_id", "work_date", "proposal")
+    for pk, employee_id, work_date, proposal in rows:
+        if any(_same_month(day, target_month) for day in correction_work_days(work_date, proposal)):
+            result.setdefault(employee_id, []).append(pk)
+    return result
+
+
+def correction_ids_touching_month(queryset, target_month):
+    """queryset のうち、移動元・移動先のいずれかが対象月にある申請ID。"""
+
+    return [
+        pk for pk, work_date, proposal in queryset.values_list("pk", "work_date", "proposal")
+        if any(_same_month(day, target_month) for day in correction_work_days(work_date, proposal))
+    ]
+
+
 def pending_for_month(employee, target_month):
-    for correction in CorrectionRequest.objects.filter(
-        employee=employee, status=CorrectionRequest.Status.PENDING,
-    ):
-        try:
-            target_day = proposal_work_day(correction.proposal, correction.work_date)
-        except (KeyError, CorrectionError):
-            target_day = correction.work_date
-        days = (correction.work_date,
-                target_day)
-        if any(day.year == target_month.year and day.month == target_month.month for day in days):
-            return True
-    return False
+    return bool(pending_corrections_by_employee([employee.pk], target_month))
 
 
 def current_values(session):

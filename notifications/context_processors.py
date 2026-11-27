@@ -1,4 +1,3 @@
-from .models import Notification
 from .services import visible_notifications
 
 

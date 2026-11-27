@@ -105,8 +105,8 @@ class AuthenticationFlowTests(TestCase):
             reverse("accounts:password_change"),
             {
                 "old_password": self.password,
-                "new_password1": "AnotherStrong_2026!",
-                "new_password2": "AnotherStrong_2026!",
+                "new_password1": "Another_2026!x",
+                "new_password2": "Another_2026!x",
             },
         )
 
@@ -123,7 +123,7 @@ class AuthenticationFlowTests(TestCase):
 
         self.assertTrue(
             self.employee.check_password(
-                "AnotherStrong_2026!"
+                "Another_2026!x"
             )
         )
 
@@ -211,7 +211,7 @@ class AuthenticationFlowTests(TestCase):
         )
         response = self.client.post(
             reverse("accounts:password_change"),
-            {"old_password": self.password, "new_password1": "NewPassword_2026!x", "new_password2": "NewPassword_2026!x"},
+            {"old_password": self.password, "new_password1": "NewPass_2026!x", "new_password2": "NewPass_2026!x"},
         )
         self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
         self.assertNotIn("_auth_user_id", self.client.session)
@@ -279,6 +279,10 @@ class LoginRateLimitTests(TestCase):
             response.status_code,
             429,
         )
+        # U07：日本語の共通案内を表示し、社員番号は表示しない。
+        self.assertContains(response, "ログインを一時的に制限しています", status_code=429)
+        self.assertContains(response, 'lang="ja"', status_code=429)
+        self.assertNotContains(response, "90003", status_code=429)
 
 
 # 初期パスワード・再発行
@@ -538,3 +542,169 @@ class Phase8AccountTests(TestCase):
             response,
             self.employee.password,
         )
+
+
+# ==================================================
+# v1.5.7：パスワード 8〜16 文字・ヘッダー右上のログアウト・ログイン情報の保存
+# ==================================================
+
+
+@override_settings(AXES_ENABLED=False)
+class PasswordLengthAndLoginOptionTests(TestCase):
+    """T10・11・15章の追加要件。"""
+
+    def setUp(self):
+        Employee = get_user_model()
+        # 既存パスワードは長さの条件外（18文字）。ログイン時は長さだけで拒否しない。
+        self.password = "TestPassword_2026!"
+        self.employee = Employee.objects.create_user(
+            employee_number="91001", password=self.password,
+            first_name="社員", last_name="長さ",
+        )
+        self.manager = Employee.objects.create_user(
+            employee_number="91002", password=self.password,
+            first_name="管理者", last_name="長さ", is_business_admin=True,
+        )
+
+    def change_password(self, new_password):
+        self.client.force_login(self.employee)
+        return self.client.post(reverse("accounts:password_change"), {
+            "old_password": self.password,
+            "new_password1": new_password,
+            "new_password2": new_password,
+        })
+
+    def test_new_password_allows_8_12_16_characters(self):
+        for new_password in ("Ab3$xY7!", "Ab3$xY7!Qw9#", "Ab3$xY7!Qw9#Er5%"):
+            with self.subTest(length=len(new_password)):
+                self.employee.set_password(self.password)
+                self.employee.save()
+                response = self.change_password(new_password)
+                self.assertRedirects(response, reverse("attendance:home"), fetch_redirect_response=False)
+                self.employee.refresh_from_db()
+                self.assertTrue(self.employee.check_password(new_password))
+
+    def test_new_password_rejects_7_and_17_characters_without_truncation(self):
+        for new_password in ("Ab3$xY7", "Ab3$xY7!Qw9#Er5%T"):
+            with self.subTest(length=len(new_password)):
+                response = self.change_password(new_password)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "8〜16文字の範囲で入力してください")
+                # 入力エラー時もパスワードを再表示しない。
+                self.assertNotContains(response, new_password)
+                self.employee.refresh_from_db()
+                self.assertTrue(self.employee.check_password(self.password))
+                self.assertFalse(self.employee.check_password(new_password[:16]))
+
+    def test_password_change_shows_range_before_input(self):
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse("accounts:password_change"))
+        self.assertContains(response, "8〜16文字（両端を含む）")
+        # 範囲の説明と、詳しい条件（help_text）の両方を読み上げの説明として関連付ける。
+        self.assertRegex(
+            response.content.decode(),
+            r'aria-describedby="id_new_password1-range id_new_password1_helptext"',
+        )
+        self.assertContains(response, 'id="id_new_password1-range"')
+        self.assertContains(response, 'id="id_new_password1_helptext"')
+
+    def test_initial_password_is_16_characters(self):
+        from management.initial_passwords import generate_initial_password
+
+        for _ in range(20):
+            self.assertEqual(len(generate_initial_password()), 16)
+
+    def test_header_has_logout_for_employee_and_admin_screens(self):
+        """04・05・21章：両画面のヘッダー右上に文字付きの「ログアウト」をPOSTで置く。"""
+        self.client.force_login(self.manager)
+        logout_url = reverse("accounts:logout")
+        for url in (reverse("attendance:home"), reverse("management:home")):
+            with self.subTest(url=url):
+                response = self.client.get(url, follow=True)
+                self.assertEqual(response.status_code, 200)
+                html = response.content.decode()
+                header = html[html.index('<header class="app-topbar"'):html.index("</header>")]
+                self.assertIn(f'action="{logout_url}"', header)
+                self.assertIn("ログアウト</span>", header)
+                self.assertIn('method="post"', header)
+
+    def test_logout_invalidates_session_and_blocks_protected_pages(self):
+        self.client.force_login(self.employee)
+        response = self.client.post(reverse("accounts:logout"))
+        self.assertRedirects(response, reverse("accounts:login"), fetch_redirect_response=False)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertEqual(self.client.get(reverse("attendance:home")).status_code, 302)
+        panel = self.client.get(reverse("notifications:panel"), HTTP_ACCEPT="application/json")
+        self.assertNotEqual(panel.status_code, 200)
+
+    def test_login_has_remember_checkbox_off_by_default(self):
+        response = self.client.get(reverse("accounts:login"))
+        self.assertContains(response, "ログイン情報を保存する")
+        self.assertContains(response, "自分専用の PC でのみ使用")
+        html = response.content.decode()
+        position = html.index('name="remember_login"')
+        tag = html[html.rindex("<input", 0, position):html.index(">", position)]
+        self.assertNotIn("checked", tag)
+        self.assertContains(response, 'autocomplete="username"')
+        self.assertContains(response, 'autocomplete="current-password"')
+
+    def credential_login(self, password, remember=True):
+        data = {"username": "91001", "password": password}
+        if remember:
+            data["remember_login"] = "on"
+        return self.client.post(
+            reverse("accounts:login"), data,
+            HTTP_X_LOGIN_MODE="preflight", HTTP_ACCEPT="application/json",
+        )
+
+    def test_credential_store_requested_only_after_success_with_changed_password(self):
+        """チェックあり・認証成功・変更後のパスワード：事前確認ではログインせず、
+        フォームの通常送信でログインさせる（ブラウザが保存確認を出す条件）。"""
+        response = self.credential_login(self.password)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "store_credential": True})
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+        # 続く通常送信でログインし、E01 へ移動する。
+        response = self.client.post(reverse("accounts:login"), {
+            "username": "91001", "password": self.password, "remember_login": "on",
+        })
+        self.assertRedirects(response, reverse("attendance:home"), fetch_redirect_response=False)
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_credential_store_not_requested_without_check(self):
+        """チェックなし：事前確認の時点でログインし、通常送信を行わない（保存を依頼しない）。"""
+        response = self.credential_login(self.password, remember=False)
+        self.assertEqual(response.json(), {
+            "ok": True, "redirect": reverse("attendance:home"), "store_credential": False,
+        })
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_credential_store_not_requested_for_initial_password(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        self.employee.must_change_password = True
+        self.employee.initial_password_issued_at = timezone.now()
+        self.employee.initial_password_expires_at = timezone.now() + timedelta(hours=72)
+        self.employee.save()
+        response = self.credential_login(self.password)
+        self.assertTrue(response.json()["ok"])
+        self.assertFalse(response.json()["store_credential"])
+        self.assertEqual(response.json()["redirect"], reverse("accounts:password_change"))
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_credential_store_not_requested_on_failed_login(self):
+        response = self.credential_login("WrongPassword1!")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["ok"], False)
+        self.assertEqual(response.json()["errors"], ["社員番号またはパスワードを確認してください。"])
+        self.assertNotIn("store_credential", response.json())
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_regular_login_ignores_remember_flag(self):
+        """通常送信（非対応ブラウザ等）ではアプリから保存を依頼せず、通常どおりログインする。"""
+        response = self.client.post(reverse("accounts:login"), {
+            "username": "91001", "password": self.password, "remember_login": "on",
+        })
+        self.assertRedirects(response, reverse("attendance:home"), fetch_redirect_response=False)

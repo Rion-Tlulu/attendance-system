@@ -1,4 +1,4 @@
-"""社員情報と在籍情報の不一致を読み取り専用で確認。"""
+"""雇用情報と社員側の保持値を読み取り専用で照合する。"""
 
 import os
 import sys
@@ -22,45 +22,49 @@ from django.core.exceptions import ObjectDoesNotExist
 
 
 def main():
+    """部署名・在籍日の保持値を雇用情報と照合する。
+
+    ここでは導入前の確認（12章：入社日未登録 0 件）に必要な件数を数える。
+    技術管理用アカウント（is_staff / is_superuser）は対象外。
+    """
     Employee = get_user_model()
 
     total = 0
     missing_info = 0
-    department_mismatch = 0
-    hire_mismatch = 0
-    leave_mismatch = 0
+    missing_hire_date = 0
+    missing_department = 0
+    mismatched_employment = 0
+    unmatched_department = 0
 
-    for employee in Employee.objects.select_related("employement_info").iterator(
-        chunk_size=200
-    ):
+    employees = Employee.objects.filter(is_staff=False, is_superuser=False)
+    for employee in employees.select_related("employment_info__department_ref").iterator(chunk_size=200):
         total += 1
 
         try:
-            # 現在の関連名の綴りに合わせる
-            info = employee.employement_info
-
+            info = employee.employment_info
         except ObjectDoesNotExist:
             missing_info += 1
+            missing_hire_date += 1
+            missing_department += 1
             continue
 
-        employee_department = getattr(employee, "department", "") or ""
-
-        info_department = info.department or ""
-
-        if employee_department != info_department:
-            department_mismatch += 1
-
-        if getattr(employee, "hire_date", None) != info.hire_date:
-            hire_mismatch += 1
-
-        if getattr(employee, "retirement_date", None) != info.leave_date:
-            leave_mismatch += 1
+        if info.hire_date is None:
+            missing_hire_date += 1
+        if not (info.department or "").strip():
+            missing_department += 1
+        elif info.department_ref_id is None or info.department_ref.name != info.department:
+            unmatched_department += 1
+        if (employee.retained_department, employee.retained_hire_date, employee.retained_retirement_date) != (
+            info.department, info.hire_date, info.leave_date
+        ):
+            mismatched_employment += 1
 
     print(f"対象社員={total}")
-    print(f"在籍情報なし={missing_info}")
-    print(f"部署の不一致={department_mismatch}")
-    print(f"入社日の不一致={hire_mismatch}")
-    print(f"退職日の不一致={leave_mismatch}")
+    print(f"雇用情報なし={missing_info}")
+    print(f"入社日未登録={missing_hire_date}")
+    print(f"部署未設定={missing_department}")
+    print(f"部署マスター未照合={unmatched_department}")
+    print(f"社員側の保持値と雇用情報の不一致={mismatched_employment}")
 
     print("※このスクリプトはDBを書き換えません。")
 

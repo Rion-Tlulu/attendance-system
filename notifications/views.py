@@ -174,6 +174,8 @@ def notification_panel(request):
             "read": item.is_read,
             "resolved": item.workflow_key == "done",
             "kind_label": item.kind_label,
+            "kind_tag": item.kind_tag,
+            "kind_icon": item.kind_icon,
             "workflow_key": item.workflow_key,
             "workflow_label": item.workflow_label,
             "open_url": reverse("notifications:open", args=[item.pk]),

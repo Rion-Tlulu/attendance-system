@@ -1,6 +1,7 @@
 
 
 # 通知
+import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -124,7 +125,17 @@ class NotificationTests(TestCase):
             self.make_user_notification()
         self.client.force_login(self.employee)
         html = self.client.get(reverse("attendance:home")).content.decode()
-        self.assertIn('aria-label="通知 未読 3 件"', html)
+        # 読み上げ名「通知 未読 3 件」は、見えている「通知」と見えない「未読 3 件」から作る
+        # （aria-label で上書きすると見えている文字と名前が一致しない：WCAG 2.5.3）。
+        self.assertRegex(
+            html,
+            re.compile(
+                r'id="notification-panel-open"(?:(?!</button>).)*<span>通知</span>\s*'
+                r'<span class="visually-hidden" data-notification-unread-label> 未読 3 件</span>',
+                re.S,
+            ),
+        )
+        self.assertNotIn('aria-label="通知 未読', html)
         self.assertIn('aria-expanded="false"', html)
         self.assertIn('aria-controls="notification-panel"', html)
         self.assertRegex(html, r'id="notification-panel"[^>]*role="dialog"[^>]*aria-modal="true"[^>]*aria-labelledby="notification-panel-title"')
@@ -597,3 +608,46 @@ class IncompleteOccurrenceTests(TestCase):
         self.assertNotEqual(first.occurrence_id, second.occurrence_id)
         call_command("notify_incomplete")
         self.assertEqual(Notification.objects.filter(recipient=employee).count(), 1)
+
+
+class NotificationKindTagTests(TestCase):
+    """通知一覧・パネルで種別（N01〜N04）をタグとして色・アイコン・文字で示す。"""
+
+    def setUp(self):
+        self.employee = get_user_model().objects.create_user(
+            employee_number="97101", password="KindTag_2026!",
+            first_name="種別", last_name="確認", is_business_admin=True,
+        )
+        cases = [
+            (Notification.Kind.CORRECTION_SUBMITTED, "submitted"),
+            (Notification.Kind.CORRECTION_APPROVED, "approved"),
+            (Notification.Kind.CORRECTION_RETURNED, "returned"),
+            (Notification.Kind.INCOMPLETE, "incomplete"),
+            (Notification.Kind.MONTH_FINALIZED, "monthly"),
+        ]
+        self.expected = []
+        for index, (kind, tag) in enumerate(cases):
+            create_notification(
+                recipient=self.employee, kind=kind,
+                title=f"見出し{index}", body="本文",
+                target_path=reverse("attendance:home"),
+                # N01 は管理業務通知（有効な管理者宛て）
+                is_management=(kind == Notification.Kind.CORRECTION_SUBMITTED),
+            )
+            self.expected.append(tag)
+        self.client.force_login(self.employee)
+
+    def test_list_shows_kind_tags_with_text(self):
+        response = self.client.get(reverse("notifications:list"))
+        for tag in self.expected:
+            self.assertContains(response, f"kind-tag kind-tag--{tag}")
+        for label in ("修正申請の到着", "申請の処理結果", "未完了記録の確認", "月次確定と解除"):
+            self.assertContains(response, label)
+
+    def test_panel_returns_kind_tag_and_icon(self):
+        data = self.client.get(
+            reverse("notifications:panel"), HTTP_ACCEPT="application/json",
+        ).json()
+        tags = {item["kind_tag"] for item in data["items"]}
+        self.assertEqual(tags, set(self.expected))
+        self.assertTrue(all(item["kind_icon"].startswith("fa-solid ") for item in data["items"]))

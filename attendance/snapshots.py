@@ -6,8 +6,7 @@ from .validation import employment_dates, is_employed_on
 
 def build_closing_snapshot(employee, target_month, report, closing):
     hire_date, leave_date = employment_dates(employee)
-    profile = getattr(employee, "employement_info", None)
-    department = profile.department if profile else employee.department
+    department = employee.department  # 雇用情報（EmploymentInfo）の部署名
     sessions = {
         item.work_date: item for item in WorkSession.objects.filter(
             employee=employee,
@@ -31,7 +30,8 @@ def build_closing_snapshot(employee, target_month, report, closing):
         })
     return {
         "employee_number": employee.employee_number,
-        "name": employee.get_full_name(),
+        # 画面（A01・A04・E02）と同じ「姓 名」の順で保存する。
+        "name": employee.display_name,
         "department": department or "",
         "target_month": target_month.strftime("%Y-%m"),
         "hire_date": hire_date.isoformat() if hire_date else None,

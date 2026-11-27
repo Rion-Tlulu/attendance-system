@@ -30,12 +30,15 @@
             {% else %}
             <span class="badge notice-badge--unread">未読</span>
             {% endif %}
-            {% if item.workflow_key == "action" or item.workflow_key == "done" %}<span class="small">{{ item.workflow_label }}</span>{% endif %}
+            {% if item.workflow_key == "action" %}<span class="workflow-tag workflow-tag--action"><i class="fa-solid fa-hand-point-right" aria-hidden="true"></i>{{ item.workflow_label }}</span>{% elif item.workflow_key == "done" %}<span class="workflow-tag workflow-tag--done"><i class="fa-solid fa-check" aria-hidden="true"></i>{{ item.workflow_label }}</span>{% endif %}
         </div>
         <div>
-            <time class="notice-list-item__time" datetime="{{ item.created_at|date:'c' }}">{{ item.created_at|date:"n月j日 H:i" }}<span class="visually-hidden">・{{ item.kind_label }}</span></time>
+            <div class="notice-list-item__head">
+                <span class="kind-tag kind-tag--{{ item.kind_tag }}"><i class="{{ item.kind_icon }}" aria-hidden="true"></i>{{ item.kind_label }}</span>
+                <time class="notice-list-item__time" datetime="{{ item.created_at|date:'c' }}">{{ item.created_at|date:"n月j日 H:i" }}</time>
+            </div>
             <h2 class="notice-list-item__title">{{ item.title }}</h2>
-            <p class="notice-list-item__body"><span class="small">{{ item.kind_label }}</span>　{{ item.body }}</p>
+            <p class="notice-list-item__body">{{ item.body }}</p>
         </div>
         <div class="notice-list-item__actions">
             <form method="post" action="{% url 'notifications:open' item.pk %}">

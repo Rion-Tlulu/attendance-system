@@ -39,6 +39,20 @@ class EmployeeAuthenticationForm(AuthenticationForm):
         ),
     )
 
+    # 11章：C01 のパスワード欄の下に置く。初期オフ。チェックしても自動ログインや
+    # アプリ独自の保存は行わず、認証成功時にブラウザへ保存を依頼するだけに使う。
+    remember_login = forms.BooleanField(
+        label="ログイン情報を保存する",
+        required=False,
+        initial=False,
+        widget=forms.CheckboxInput(
+            attrs={
+                "aria-describedby": "remember-login-help",
+                "data-remember-login": "",
+            }
+        ),
+    )
+
 
 class EmployeePasswordChangeForm(PasswordChangeForm):
     """本人によるパスワード変更フォーム。"""
@@ -62,6 +76,8 @@ class EmployeePasswordChangeForm(PasswordChangeForm):
 
         self.fields["new_password1"].widget.attrs.update({
             "autocomplete": "new-password",
+            # 15章：入力前に 8〜16 文字の範囲を示す（password_fields.html の説明と関連付け）。
+            "aria-describedby": "id_new_password1-range id_new_password1_helptext",
         })
 
         self.fields["new_password2"].widget.attrs.update({

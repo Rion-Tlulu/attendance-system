@@ -31,7 +31,12 @@ document.addEventListener("DOMContentLoaded", () => {
     toggle.setAttribute("aria-expanded", "true");
     document.body.classList.add("menu-is-open");
     setInert(true);
-    (side.querySelector("[aria-current='page']") || side.querySelector("summary, a"))?.focus();
+    // パネルは visibility のトランジションで表示されるため、開始直後はまだフォーカスできない。
+    // 2フレーム待ってから現在地（なければ先頭）へフォーカスを移す（21章）。
+    const target = side.querySelector("[aria-current='page']") || side.querySelector("summary, a");
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      if (side.classList.contains("is-open")) target?.focus();
+    }));
   }
 
   toggle.addEventListener("click", () => {
@@ -39,8 +44,11 @@ document.addEventListener("DOMContentLoaded", () => {
     else open();
   });
   document.querySelectorAll("[data-side-close]").forEach((node) => node.addEventListener("click", () => close()));
+  // Esc はフォーカスの位置にかかわらず受け付け、閉じたら起点（メニューボタン）へ戻す。
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && side.classList.contains("is-open")) close();
+  });
   side.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { close(); return; }
     if (event.key !== "Tab" || !side.classList.contains("is-open")) return;
     const nodes = [...side.querySelectorAll("button, summary, a[href]")].filter((node) => node.offsetParent !== null);
     if (!nodes.length) return;
@@ -192,12 +200,33 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // ブラウザの戻る操作等で無効状態が残った際は画面を再取得する。
-  if (forms.length) {
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  // 履歴キャッシュから表示される前に、セッションをサーバーで再確認する。
+  if (document.body.hasAttribute("data-authenticated-page")) {
+    window.addEventListener("pagehide", (event) => {
+      if (event.persisted) document.body.hidden = true;
+    });
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) window.location.reload();
     });
   }
+
+  document.querySelectorAll("[data-credential-issue-form]").forEach((form) => {
+    const submit = form.querySelector("[data-credential-issue-submit]");
+    const status = form.querySelector("[data-credential-issue-status]");
+    form.addEventListener("submit", (event) => {
+      if (form.getAttribute("aria-busy") === "true") {
+        event.preventDefault();
+        return;
+      }
+      if (event.submitter !== submit) return;
+      form.setAttribute("aria-busy", "true");
+      submit.disabled = true;
+      status.textContent = "処理中です。";
+    });
+  });
 });
 
 /* ==============================================
@@ -451,4 +480,26 @@ document.addEventListener("DOMContentLoaded", () => {
     select.addEventListener("change", update);
     update();
   });
+});
+
+/* ==============================================
+   E02・A04：日別詳細から戻ったとき、同じ日付の行へ移動する（04章）
+   PC は表の行、スマートフォンはカードのうち、表示中のものへ移動する。
+============================================== */
+document.addEventListener("DOMContentLoaded", () => {
+  const match = /^#day-(\d{4}-\d{2}-\d{2})$/.exec(window.location.hash);
+  if (!match) return;
+  const candidates = [...document.querySelectorAll(`[data-day-anchor="${match[1]}"]`)];
+  // 折りたたまれた一覧（A04 の日別実績）の中にあれば開く。
+  candidates.forEach((node) => {
+    const details = node.closest("details");
+    if (details) details.open = true;
+  });
+  const target = candidates
+    .find((node) => node.offsetParent !== null);
+  if (!target) return;
+  const link = target.querySelector("a");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+  if (link) link.focus({ preventScroll: true });
 });

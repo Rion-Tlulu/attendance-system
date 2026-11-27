@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
-from django.contrib.auth import get_user_model, logout
+from django.contrib.auth import get_user_model, login as auth_login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import (
     LoginView,
@@ -8,7 +8,7 @@ from django.contrib.auth.views import (
     PasswordChangeView,
 )
 from django.db import transaction
-from django.http import HttpResponseRedirect
+from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
@@ -31,6 +31,36 @@ class EmployeeLoginView(LoginView):
     template_name = "accounts/login.html"
     authentication_form = EmployeeAuthenticationForm
 
+    # login.js が送る「事前確認」のヘッダー（11章：ログイン情報の保存）。
+    # 事前確認では認証だけを確認し、結果に応じて次のどちらかを返す。
+    # - 保存を依頼する場合（チェックあり・認証成功・変更後のパスワード）：
+    #   ここではログインせず store_credential=True を返す。login.js はフォームを
+    #   通常送信してログインし、ブラウザ標準の「パスワードを保存」確認を出させる。
+    # - それ以外：ここでログインし、移動先を返す（フォームを通常送信しないため、
+    #   アプリからブラウザへ保存を依頼しない）。
+    CREDENTIAL_STORE_HEADER = "X-Login-Mode"
+    CREDENTIAL_STORE_VALUE = "preflight"
+
+    def _credential_store_mode(self):
+        return (
+            self.request.headers.get(self.CREDENTIAL_STORE_HEADER)
+            == self.CREDENTIAL_STORE_VALUE
+        )
+
+    def form_invalid(self, form):
+        if self._credential_store_mode():
+            # 認証失敗時は共通の案内だけを返す（アカウントの有無・停止状態は返さない）。
+            errors = [str(error) for error in form.non_field_errors()]
+            for name in ("username", "password"):
+                errors.extend(
+                    f"{form.fields[name].label}：{error}" for error in form.errors.get(name, [])
+                )
+            return JsonResponse(
+                {"ok": False, "errors": errors or [form.LOGIN_ERROR_MESSAGE]},
+                status=400,
+            )
+        return super().form_invalid(form)
+
     def form_valid(self, form):
         user = form.get_user()
         expires_at = getattr(user, "initial_password_expires_at", None)
@@ -45,6 +75,22 @@ class EmployeeLoginView(LoginView):
                 "管理担当者へ再発行を依頼してください。",
             )
             return self.form_invalid(form)
+        if self._credential_store_mode():
+            # 11章：チェックありで、変更後のパスワード（初期パスワードではない）で
+            # 認証に成功した場合だけ、ブラウザへの保存依頼を許可する。
+            store_credential = bool(
+                form.cleaned_data.get("remember_login")
+                and not user.must_change_password
+            )
+            if store_credential:
+                # ログインはフォームの通常送信で行う（ブラウザが保存確認を出す条件）。
+                return JsonResponse({"ok": True, "store_credential": True})
+            auth_login(self.request, user)
+            return JsonResponse({
+                "ok": True,
+                "redirect": self.get_success_url(),
+                "store_credential": False,
+            })
         return super().form_valid(form)
 
     def get_success_url(self):

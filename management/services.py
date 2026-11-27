@@ -27,6 +27,7 @@ from corrections.services import (
 )
 
 from notifications.services import notify_correction_reviewed, notify_month_changed
+from .export_batches import invalidate_batches_for_closing
 from .reconciliation import reconciliation_matches
 
 
@@ -599,6 +600,7 @@ def reopen_month(
     closing.snapshot = {}
     closing.integrity_check_result = {}
     closing.save()
+    invalidate_batches_for_closing(closing)
 
     notify_month_changed(closing)
 

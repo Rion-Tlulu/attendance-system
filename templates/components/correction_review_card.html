@@ -4,10 +4,17 @@
     <dl class="detail-head">
         <div><dt>対象社員</dt><dd>{{ correction.employee.display_name }}<span class="cell-sub">{{ correction.employee.employee_number }}</span></dd></div>
         <div><dt>申請者</dt><dd>{{ correction.requested_by.display_name }}<span class="cell-sub">{{ correction.requested_by.employee_number }}</span></dd></div>
+        {% if correction_work_days|length > 1 %}
+        <div><dt>勤務日（変更元 → 変更先）</dt><dd>{{ correction.work_date|date:"Y年n月j日" }} → {% for day in correction_work_days %}{% if day != correction.work_date %}{{ day|date:"Y年n月j日" }}{% endif %}{% endfor %}</dd></div>
+        {% else %}
         <div><dt>勤務日</dt><dd>{{ correction.work_date|date:"n月j日" }}</dd></div>
+        {% endif %}
         <div class="detail-head__badges">
-            <span class="badge">{% if correction.is_proxy %}代理{% else %}通常{% endif %}</span>
-            <span class="badge{% if correction.status == 'pending' %} badge--solid{% else %} badge--gray{% endif %}">{{ correction.get_status_display }}</span>
+            <dt class="visually-hidden">種別・状態</dt>
+            <dd>
+                <span class="badge">{% if correction.is_proxy %}代理{% else %}通常{% endif %}<span class="visually-hidden">、</span></span>
+                <span class="badge{% if correction.status == 'pending' %} badge--solid{% else %} badge--gray{% endif %}">{{ correction.get_status_display }}</span>
+            </dd>
         </div>
     </dl>
 

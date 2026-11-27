@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, router, transaction
 from django.db.models import F, Q
 import uuid
 
@@ -13,7 +13,7 @@ class EmploymentInfo(models.Model):
     employee = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="employement_info",
+        related_name="employment_info",
         verbose_name="社員",
     )
 
@@ -21,6 +21,16 @@ class EmploymentInfo(models.Model):
         "部署",
         max_length=100,
         blank=True,
+    )
+
+    department_ref = models.ForeignKey(
+        "Department",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name="部署マスター",
+        db_column="department_id",
     )
 
     hire_date = models.DateField(
@@ -46,7 +56,7 @@ class EmploymentInfo(models.Model):
                     | Q(leave_date__isnull=True)
                     | Q(leave_date__gte=F("hire_date"))
                 ),
-                name="employement_valid_dates",
+                name="employment_valid_dates",
             )
         ]
 
@@ -60,6 +70,37 @@ class EmploymentInfo(models.Model):
                 }
             )
 
+    def save(self, *args, **kwargs):
+        from accounts.models import EMPLOYMENT_ATTRIBUTES
+
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and not update_fields:
+            return
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        kwargs["using"] = using
+        employees = self._meta.get_field("employee").remote_field.model.objects.using(using)
+        with transaction.atomic(using=using):
+            # 所属・在籍日の更新は、打刻などと同じ社員行で直列化する。
+            employees.select_for_update().only("pk").get(pk=self.employee_id)
+            if update_fields is None or "department" in update_fields:
+                self.department_ref_id = (
+                    Department.objects.using(using).filter(name=self.department)
+                    .values_list("pk", flat=True).first()
+                )
+                if update_fields is not None:
+                    kwargs["update_fields"] = set(update_fields) | {"department_ref"}
+            super().save(*args, **kwargs)
+            saved = self if update_fields is None else type(self).objects.using(using).get(pk=self.pk)
+            retained = {
+                f"retained_{attribute}": getattr(saved, column)
+                for attribute, column in EMPLOYMENT_ATTRIBUTES.items()
+            }
+            employees.filter(pk=self.employee_id).update(**retained)
+            employee = self._state.fields_cache.get("employee")
+            if employee is not None:
+                for field, value in retained.items():
+                    setattr(employee, field, value)
+
     def __str__(self):
         return f"{self.employee.employee_number}/{self.department or '部署未設定'}"
 
@@ -72,6 +113,8 @@ class ExportBatch(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     manifest = models.JSONField(default=list)
+    invalidated_at = models.DateTimeField(null=True, blank=True)
+    invalidation_reason = models.TextField(blank=True)
 
 
 class Department(models.Model):

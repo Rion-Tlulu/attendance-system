@@ -20,6 +20,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const readAllForm = document.getElementById("notification-read-all-form");
   const readAllButton = readAllForm?.querySelector("button");
   const badge = openButton.querySelector(".app-notification-count");
+  // ボタンの読み上げ名（「通知 未読 3 件」）の未読件数部分。見た目には表示しない。
+  const unreadLabel = openButton.querySelector("[data-notification-unread-label]");
   const background = [...document.querySelectorAll(".app-frame, .app-topbar, .skip-link")];
   let items = [];
   let requestVersion = 0;
@@ -54,7 +56,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function updateCount(count) {
-    openButton.setAttribute("aria-label", `通知 未読 ${count} 件`);
+    if (unreadLabel) unreadLabel.textContent = ` 未読 ${count} 件`;
     if (badge) {
       badge.textContent = count > 99 ? "99+" : String(count);
       badge.hidden = count === 0;
@@ -71,11 +73,24 @@ document.addEventListener("DOMContentLoaded", () => {
     dot.setAttribute("aria-hidden", "true");
     title.append(dot, element("span", "", item.title));
 
+    // 通知の種別タグ（色・アイコン・文字を併用）
+    const kind = element("p", "notice-card__kind");
+    const kindTag = element("span", `kind-tag kind-tag--sm kind-tag--${item.kind_tag || "info"}`);
+    if (item.kind_icon) {
+      const icon = element("i", item.kind_icon);
+      icon.setAttribute("aria-hidden", "true");
+      kindTag.append(icon);
+    }
+    kindTag.append(document.createTextNode(item.kind_label || "お知らせ"));
+    kind.append(kindTag);
+
     const meta = element("div", "notice-card__meta");
     meta.append(element("span", "", item.created_at));
     const badges = element("span", "notice-card__badges");
     badges.append(element("span", `badge badge--sm${item.read ? " badge--gray" : ""}`, item.read ? "既読" : "未読"));
-    if (item.workflow_label) {
+    if (item.workflow_key === "action" || item.workflow_key === "done") {
+      badges.append(element("span", `workflow-tag workflow-tag--${item.workflow_key}`, item.workflow_label));
+    } else if (item.workflow_label) {
       badges.append(element("span", "badge badge--sm badge--outline", item.workflow_label));
     }
     meta.append(badges);
@@ -88,7 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
       actions.append(readForm);
     }
 
-    article.append(title, meta, actions);
+    article.append(kind, title, meta, actions);
     return article;
   }
 

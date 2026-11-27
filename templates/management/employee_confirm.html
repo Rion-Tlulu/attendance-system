@@ -16,7 +16,7 @@
             <span class="candidate-strip__note">保存時に確定します。</span>
         </div>
         <p class="small muted">社員番号候補は予約されません。初期パスワードは登録後の画面で一度だけ表示します。</p>
-        <form method="post" class="btn-row btn-row--split">
+        <form method="post" class="btn-row btn-row--split" data-credential-issue-form>
             {% csrf_token %}
             <input type="hidden" name="operation_id" value="{{ operation_id }}">
             <input type="hidden" name="first_name" value="{{ employee_data.first_name }}">
@@ -25,7 +25,8 @@
             <input type="hidden" name="hire_date" value="{{ employee_data.hire_date|date:'Y-m-d' }}">
             <input type="hidden" name="displayed_candidate" value="{{ candidate }}">
             <button class="btn btn--md btn--outline" type="submit" name="back" value="1">入力に戻る</button>
-            <button class="btn btn--md" type="submit">社員を登録する</button>
+            <button class="btn btn--md" type="submit" data-credential-issue-submit>社員を登録する</button>
+            <span class="small" role="status" data-credential-issue-status></span>
         </form>
     </section>
 </div>

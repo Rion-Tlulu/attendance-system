@@ -29,6 +29,15 @@ load_dotenv(BASE_DIR / ".env")
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
 
+# 秘密鍵を作り直すときに、古い鍵をしばらく検証用に残す（カンマ区切り）。
+# 署名付きの値（番号保全記録・確認チケットなど）が、鍵の交換直後も検証できるようにする。
+# 手順は docs/security.md の「秘密鍵の交換」を参照。
+SECRET_KEY_FALLBACKS = [
+    key.strip()
+    for key in os.environ.get("DJANGO_SECRET_KEY_FALLBACKS", "").split(",")
+    if key.strip()
+]
+
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() == "true"
 
@@ -103,7 +112,8 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 #
-# 開発・受入試験・本番とも SQLite（db.sqlite3）だけを使う（要件定義書 v1.5.7 11章）。
+# ポートフォリオ版のため、DB は開発・公開とも SQLite（db.sqlite3）だけを使う。
+# 要件定義書 v1.5.7 11章の PostgreSQL は採用しない（docs/decisions.md）。
 
 DATABASES = {
     "default": {
@@ -136,9 +146,11 @@ AUTH_PASSWORD_VALIDATORS = [
         ),
     },
     {
-        "NAME": ("django.contrib.auth.password_validation." "MinimumLengthValidator"),
+        # 11・15章：本人が設定するパスワードは 8〜16 文字（両端を含む）。
+        "NAME": "accounts.validators.PasswordLengthRangeValidator",
         "OPTIONS": {
-            "min_length": 12,
+            "min_length": 8,
+            "max_length": 16,
         },
     },
     {
@@ -209,3 +221,6 @@ AXES_LOCKOUT_PARAMETERS = [
 ]
 
 AXES_USERNAME_FORM_FIELD = "username"
+
+# U07：ロック中は日本語の共通案内を表示する（既定の英文テキストを使わない）。
+AXES_LOCKOUT_TEMPLATE = "accounts/lockout.html"

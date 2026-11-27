@@ -113,7 +113,9 @@ class Command(BaseCommand):
             if previous.employee_id != employee.pk or previous.department_id != department.pk:
                 raise CommandError(f"社員ID {employee.pk} の番号履歴に不整合があります。")
             employment = EmploymentInfo.objects.filter(employee=employee).first()
-            if employment and not employment.department:
+            if employment and (
+                employment.department != name or employment.department_ref_id != department.pk
+            ):
                 employment.department = name
                 employment.save(update_fields=["department"])
         self.stdout.write(self.style.SUCCESS(

@@ -32,7 +32,7 @@ def _employee_row(employee):
     """社員1人分の表示情報。"""
 
     try:
-        info = employee.employement_info
+        info = employee.employment_info
     except ObjectDoesNotExist:
         info = None
 
@@ -106,9 +106,9 @@ def a03_directory(context):
     Employee = get_user_model()
 
     # 無効化された社員も保持して一覧に含める。
-    queryset = Employee.objects.select_related("employement_info").order_by(
-        "employee_number"
-    )
+    queryset = Employee.objects.filter(
+        is_staff=False, is_superuser=False,
+    ).select_related("employment_info").order_by("employee_number")
 
     # 社員番号・氏名検索
     if filters["q"]:
@@ -121,7 +121,7 @@ def a03_directory(context):
 
     # 部署検索
     if filters["department"]:
-        queryset = queryset.filter(employement_info__department=(filters["department"]))
+        queryset = queryset.filter(employment_info__department=(filters["department"]))
 
     # 利用状態検索
     if filters["status"] == "active":

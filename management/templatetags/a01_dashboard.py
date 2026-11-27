@@ -21,7 +21,7 @@ from attendance.chart_data import (
     build_incomplete_count_chart,
 )
 from attendance.models import MonthlyClosing, WorkSession
-from corrections.models import CorrectionRequest
+from corrections.services import pending_corrections_by_employee
 
 register = template.Library()
 
@@ -109,7 +109,7 @@ def _query_for_page(filters, page_number):
         "page": page_number,
     }
 
-    for name in ("q", "department", "status", "active"):
+    for name in ("employee", "q", "department", "status", "active"):
         value = filters[name]
 
         if value and value != "all":
@@ -161,33 +161,74 @@ def a01_snapshot(context):
     if filters["active"] not in {"all", "active", "inactive"}:
         filters["active"] = "all"
 
+    # A04 から「対象社員・月」で絞って開く場合の社員ID（07章 F08）
+    raw_employee = request.GET.get("employee", "").strip()
+    employee_filter = (
+        int(raw_employee)
+        if raw_employee.isascii() and raw_employee.isdecimal() and len(raw_employee) <= 18
+        else None
+    )
+    filters["employee"] = str(employee_filter) if employee_filter is not None else ""
+
     # ------------------------------------------
     # 社員一覧
     # ------------------------------------------
 
     Employee = get_user_model()
 
-    employees = list(Employee.objects.filter(
-        is_staff=False, is_superuser=False,
-    ).order_by("employee_number"))
+    employee_qs = Employee.objects.filter(is_staff=False, is_superuser=False)
+    if employee_filter is not None:
+        employee_qs = employee_qs.filter(pk=employee_filter)
+    employees = list(employee_qs.order_by("employee_number"))
     if filters["active"] == "active":
         employees = [employee for employee in employees if employee.is_active]
     elif filters["active"] == "inactive":
         employees = [employee for employee in employees if not employee.is_active]
 
+    # ------------------------------------------
+    # 05章：確定済み月は現行確定版、未確定月は現行の社員情報を
+    # 検索と表示の両方に使う。利用状態は常に現在の状態。
+    # ------------------------------------------
+
+    finalized_snapshots = {
+        employee_id: snapshot or {}
+        for employee_id, snapshot in MonthlyClosing.objects.filter(
+            employee_id__in=[item.pk for item in employees],
+            target_month=target_month,
+            status=MonthlyClosing.Status.FINALIZED,
+        ).values_list("employee_id", "snapshot")
+    }
+
+    identities = {}
+    for employee in employees:
+        frozen = finalized_snapshots.get(employee.pk)
+        if frozen:
+            name = frozen.get("name", "")
+            identities[employee.pk] = {
+                "employee_number": frozen.get("employee_number", ""),
+                "display_name": name,
+                "department": frozen.get("department", ""),
+                "search_text": f"{frozen.get('employee_number', '')} {name} {name.replace(' ', '')}",
+                "frozen": True,
+            }
+        else:
+            identities[employee.pk] = {
+                "employee_number": employee.employee_number,
+                "display_name": employee.display_name,
+                "department": str(getattr(employee, "department", "") or ""),
+                "search_text": (
+                    f"{employee.employee_number} "
+                    f"{employee.first_name} "
+                    f"{employee.last_name} "
+                    f"{employee.last_name} "
+                    f"{employee.first_name} "
+                    f"{employee.last_name}{employee.first_name}"
+                ),
+                "frozen": False,
+            }
+
     department_names = sorted(
-        {
-            str(
-                getattr(
-                    employee,
-                    "department",
-                    "",
-                )
-                or ""
-            )
-            for employee in employees
-        }
-        - {""}
+        {identity["department"] for identity in identities.values()} - {""}
     )
 
     # ------------------------------------------
@@ -200,14 +241,7 @@ def a01_snapshot(context):
         employees = [
             employee
             for employee in employees
-            if q
-            in (
-                f"{employee.employee_number} "
-                f"{employee.first_name} "
-                f"{employee.last_name} "
-                f"{employee.last_name} "
-                f"{employee.first_name}"
-            ).casefold()
+            if q in identities[employee.pk]["search_text"].casefold()
         ]
 
     # ------------------------------------------
@@ -218,15 +252,7 @@ def a01_snapshot(context):
         employees = [
             employee
             for employee in employees
-            if str(
-                getattr(
-                    employee,
-                    "department",
-                    "",
-                )
-                or ""
-            )
-            == filters["department"]
+            if identities[employee.pk]["department"] == filters["department"]
         ]
 
     employee_ids = [item.pk for item in employees]
@@ -239,7 +265,7 @@ def a01_snapshot(context):
 
     stats = {}
     pending_counts = {}
-    finalized_ids = set()
+    finalized_ids = set(finalized_snapshots) & set(employee_ids)
 
     if employee_ids:
 
@@ -270,31 +296,13 @@ def a01_snapshot(context):
 
         stats = {item["employee_id"]: item for item in session_qs}
 
-        pending_qs = (
-            CorrectionRequest.objects.filter(
-                employee_id__in=employee_ids,
-                work_date__gte=target_month,
-                work_date__lt=end_month,
-                status=CorrectionRequest.Status.PENDING,
-            )
-            .values("employee_id")
-            .annotate(total=Count("pk"))
-        )
-
+        # 07章：月をまたぐ勤務日の移動申請は移動元・移動先の両月で数える。
         pending_counts = {
-            item["employee_id"]: item["total"] for item in pending_qs
+            employee_id: len(ids)
+            for employee_id, ids in pending_corrections_by_employee(
+                employee_ids, target_month,
+            ).items()
         }
-
-        finalized_ids = set(
-            MonthlyClosing.objects.filter(
-                employee_id__in=employee_ids,
-                target_month=target_month,
-                status=MonthlyClosing.Status.FINALIZED,
-            ).values_list(
-                "employee_id",
-                flat=True,
-            )
-        )
 
     # ------------------------------------------
     # 社員別の一覧行
@@ -350,17 +358,14 @@ def a01_snapshot(context):
         if not matches[filters["status"]]:
             continue
 
+        identity = identities[employee.pk]
         rows.append(
             {
                 "employee": employee,
-                "department": str(
-                    getattr(
-                        employee,
-                        "department",
-                        "",
-                    )
-                    or "未設定"
-                ),
+                "display_name": identity["display_name"],
+                "employee_number": identity["employee_number"],
+                "department": identity["department"] or "未設定",
+                "identity_frozen": identity["frozen"],
                 "completed": completed,
                 "incomplete": incomplete,
                 "pending": pending,
@@ -400,8 +405,30 @@ def a01_snapshot(context):
     # テンプレートへの戻り値
     # ------------------------------------------
 
+    # ------------------------------------------
+    # 07章 F08：A04 から対象社員・月で絞って開いた場合の戻り先
+    # ------------------------------------------
+
+    focus = None
+    if employee_filter is not None and employees:
+        focus_employee = employees[0]
+        focus = {
+            "display_name": identities[focus_employee.pk]["display_name"],
+            "employee_number": identities[focus_employee.pk]["employee_number"],
+            "a04_url": _employee_month_url(focus_employee, target_month),
+            "incomplete_days": list(
+                WorkSession.objects.filter(
+                    employee=focus_employee,
+                    work_date__gte=target_month,
+                    work_date__lt=end_month,
+                    status__in=(WorkSession.Status.WORKING, WorkSession.Status.ON_BREAK),
+                ).order_by("work_date").values_list("work_date", flat=True)
+            ),
+        }
+
     return {
         "allowed": True,
+        "focus": focus,
         "filters": filters,
         "month_error": month_error,
         "target_month": target_month,

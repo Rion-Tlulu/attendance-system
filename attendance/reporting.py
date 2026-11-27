@@ -12,6 +12,7 @@ from .models import (
     MonthlyClosing,
     WorkSession,
 )
+from .validation import is_employed_on
 from corrections.models import CorrectionRequest
 
 WEEKDAYS = ("月", "火", "水", "木", "金", "土", "日")
@@ -194,6 +195,26 @@ class DailyRow:
     has_pending: bool
 
 
+OUT_OF_EMPLOYMENT_KEY = "out_of_employment"
+OUT_OF_EMPLOYMENT_LABEL = "在籍対象外"
+
+
+def mark_out_of_employment(row):
+    """在籍期間外で記録がない日を「在籍対象外」として表示する行に置き換える。"""
+
+    return replace(
+        row,
+        clock_in="—",
+        clock_out="—",
+        work_display="—",
+        break_display="—",
+        work_seconds=None,
+        break_seconds=None,
+        record_key=OUT_OF_EMPLOYMENT_KEY,
+        record_label=OUT_OF_EMPLOYMENT_LABEL,
+    )
+
+
 def build_daily_row(day, session, is_finalized=False, corrections=None):
     """1日分の勤怠表示データを生成する。"""
 
@@ -341,8 +362,8 @@ def build_monthly_report(employee, target_month):
     incomplete_count = 0
     pending_count = 0
 
-    # 新しい日付から表示
-    for number in range(last_day_number, 0, -1):
+    # 04章：選んだ月の1日から月末まで、日付の昇順で1日1行
+    for number in range(1, last_day_number + 1):
         day = first_day.replace(day=number)
 
         row = build_daily_row(
@@ -351,6 +372,11 @@ def build_monthly_report(employee, target_month):
             is_finalized,
             corrections=correction_map.get(day, []),
         )
+
+        # 04章：「記録なし」と「在籍対象外」を区別する。
+        # 期間外の旧勤務は訂正用に参照できるよう、記録がある日はそのまま表示する。
+        if row.record_key == "no_record" and not is_employed_on(employee, day):
+            row = mark_out_of_employment(row)
 
         rows.append(row)
 
@@ -389,6 +415,8 @@ def build_monthly_report(employee, target_month):
         for row in report.rows:
             data = by_day.get(row.day.isoformat())
             if data is None:
+                # 確定版は在籍期間内の日だけを持つ。それ以外の日は在籍対象外として1行表示する。
+                frozen_rows.append(mark_out_of_employment(row))
                 continue
             clock_in = datetime.fromisoformat(data["clock_in_at"]) if data["clock_in_at"] else None
             clock_out = datetime.fromisoformat(data["clock_out_at"]) if data["clock_out_at"] else None

@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
@@ -11,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from auditlog.models import AuditLog
 from config.db_errors import SAVE_FAILURE_ERRORS, UNCONFIRMED_SAVE_MESSAGE, log_save_failure
 from attendance.models import WorkSession
+from attendance.validation import finalized_months_changed_by_dates
 from corrections.models import CorrectionRequest
 
 from .access import business_admin_required
@@ -36,13 +39,11 @@ def snapshot(record):
 
 @never_cache
 @business_admin_required
-def employement_edit(request, employee_id):
+def employment_edit(request, employee_id):
     """社員の雇用情報を閲覧・編集する"""
 
-    employee = get_object_or_404(
-        Employee,
-        pk=employee_id,
-    )
+    employees = Employee.objects.filter(is_staff=False, is_superuser=False)
+    employee = get_object_or_404(employees, pk=employee_id)
 
     if request.method == "POST":
         try:
@@ -50,10 +51,7 @@ def employement_edit(request, employee_id):
                 actor = Employee.objects.select_for_update().get(pk=request.user.pk)
                 if not actor.is_active or not actor.is_business_admin:
                     raise PermissionDenied("この管理機能を利用する権限がありません。")
-                employee = get_object_or_404(
-                    Employee.objects.select_for_update(),
-                    pk=employee_id,
-                )
+                employee = get_object_or_404(employees.select_for_update(), pk=employee_id)
 
                 record = (
                     EmploymentInfo.objects.select_for_update()
@@ -99,15 +97,31 @@ def employement_edit(request, employee_id):
                     if dates_changed and invalid_work.exists():
                         form.add_error(None, "在籍期間外に有効な勤務が残ります。勤怠を訂正してください。")
 
+                    # U05：在籍対象の日が変わる確定済みの月は、確定版を上書きせず先に解除を求める。
+                    if dates_changed:
+                        # ModelForm の検証で record にも新しい値が入るため、変更前は before から復元する。
+                        old_dates = tuple(
+                            date.fromisoformat(before[key]) if before.get(key) else None
+                            for key in ("hire_date", "leave_date")
+                        )
+                        locked_months = finalized_months_changed_by_dates(
+                            employee, old_dates, (updated.hire_date, updated.leave_date),
+                        )
+                        if locked_months:
+                            labels = "、".join(f"{month.year}年{month.month}月" for month in locked_months)
+                            form.add_error(
+                                None,
+                                f"在籍日の変更が月次確定済みの {labels} に影響します。"
+                                "月次詳細で理由を入力して確定を解除してから変更し、照合・再確定してください。",
+                            )
+
                     if form.errors:
                         return render(request, "management/employment_edit.html", {
                             "employee": employee, "form": form,
                         })
 
+                    # 雇用情報と社員側の保持値を同じトランザクションで更新する。
                     updated.save()
-                    employee.hire_date = updated.hire_date
-                    employee.retirement_date = updated.leave_date
-                    employee.save(update_fields=["hire_date", "retirement_date"])
 
                     AuditLog.objects.create(
                         actor=actor,
@@ -127,7 +141,7 @@ def employement_edit(request, employee_id):
         except SAVE_FAILURE_ERRORS:
             # ロールバック済み。保存結果を確認できない旨を示し、入力値を保持して再表示する。
             log_save_failure("employment_edit", employee_id=employee_id)
-            employee = get_object_or_404(Employee, pk=employee_id)
+            employee = get_object_or_404(employees, pk=employee_id)
             record = EmploymentInfo.objects.filter(employee=employee).first() or EmploymentInfo(
                 employee=employee, department=employee.department,
             )

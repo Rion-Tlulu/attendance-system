@@ -30,7 +30,7 @@
     {% block extra_css %}{% endblock %}
 </head>
 
-<body>
+<body{% if request.user.is_authenticated %} data-authenticated-page{% endif %}>
 <a class="skip-link" href="#main-content">本文へ移動</a>
 
 {% if request.user.is_authenticated and not request.user.must_change_password %}
@@ -43,7 +43,7 @@
     </button>
 
     <div class="topbar-identity">
-        <span class="topbar-identity__role">{% if request.resolver_match.namespace == "management" %}管理者画面{% else %}社員画面{% endif %}</span>
+        <span class="topbar-identity__role">{% if request.resolver_match.namespace == "management" %}管理者画面{% else %}社員画面{% endif %}<span class="visually-hidden">、</span></span>
     </div>
 
     <div class="topbar-actions">
@@ -59,12 +59,18 @@
         <button type="button" id="notification-panel-open"
                 class="app-notification-link" aria-haspopup="dialog"
                 aria-controls="notification-panel" aria-expanded="false"
-                aria-label="通知 未読 {{ notification_unread_count }} 件"
                 data-panel-url="{% url 'notifications:panel' %}">
+            {# 14章：読み上げ名は「通知 未読 3 件」。aria-label で上書きせず、見えている「通知」を名前の先頭に含める（WCAG 2.5.3）。 #}
             <i class="fa-regular fa-bell" aria-hidden="true"></i>
             <span>通知</span>
+            <span class="visually-hidden" data-notification-unread-label> 未読 {{ notification_unread_count }} 件</span>
             <span class="app-notification-count" aria-hidden="true" {% if notification_unread_count == 0 %}hidden{% endif %}>{% if notification_unread_count > 99 %}99+{% else %}{{ notification_unread_count }}{% endif %}</span>
         </button>
+
+        {# 04・05・21章：文字付きの「ログアウト」をヘッダー右上に常時表示する（狭い画面でもメニュー内に隠さない）。 #}
+        <form method="post" action="{% url 'accounts:logout' %}" class="topbar-logout topbar-logout--app">{% csrf_token %}
+            <button type="submit" class="topbar-logout__button"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <span>ログアウト</span></button>
+        </form>
     </div>
 </header>
 

@@ -7,7 +7,7 @@
 <div class="page">
     <header class="page-head">
         <div>
-            <a class="back-link" href="{% url 'attendance:monthly' %}?month={{ month_query }}&amp;page={{ return_page }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> 自分の勤怠へ</a>
+            <a class="back-link" href="{% url 'attendance:monthly' %}?month={{ month_query }}#{{ return_anchor }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> 自分の勤怠へ</a>
             <h1>日別詳細</h1>
         </div>
     </header>
@@ -31,12 +31,12 @@
         <h2 class="section-bar" id="daily-date">{{ work_day|date:"Y年n月j日（D）" }}</h2>
 
         <div class="chip-row">
-            <dl class="kv"><dt>記録</dt><dd>{% if not session or summary.record_key == "no_record" %}記録なし{% elif session.status == "completed" %}完了{% elif session.status == "working" %}勤務中{% elif session.status == "on_break" %}休憩中{% else %}{{ session.get_status_display }}{% endif %}</dd></dl>
+            <dl class="kv"><dt>記録</dt><dd>{% if out_of_employment %}在籍対象外{% elif not session or summary.record_key == "no_record" %}記録なし{% elif session.status == "completed" %}完了{% elif session.status == "working" %}勤務中{% elif session.status == "on_break" %}休憩中{% else %}{{ session.get_status_display }}{% endif %}</dd></dl>
             <dl class="kv"><dt>申請</dt><dd>{% if pending_correction %}審査中{% elif corrections %}{{ corrections.0.get_status_display }}{% else %}なし{% endif %}</dd></dl>
             <dl class="kv"><dt>月次</dt><dd>{% if is_finalized %}月次確定済み{% else %}未確定{% endif %}</dd></dl>
         </div>
 
-        <div class="table-wrap">
+        <div class="table-wrap" role="region" aria-label="原記録と現在の有効値の比較表" tabindex="0">
             <table class="data-table daily-compare">
                 <caption class="visually-hidden">原記録と現在の有効値の比較</caption>
                 <thead>

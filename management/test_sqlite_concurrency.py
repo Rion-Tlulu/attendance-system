@@ -89,14 +89,12 @@ TARGET_MONTH = date(2026, 9, 1)
 
 @tag("sqlite_concurrency")
 class SQLiteFileDatabaseTestCase(TransactionTestCase):
-    """ファイル DB の SQLite でだけ実行し、各試験後に DB 全体の不変条件を確認する。"""
+    """ファイル DB の SQLite で実行し、各試験後に DB 全体の不変条件を確認する。"""
 
     @classmethod
     def setUpClass(cls):
         if connection.vendor != "sqlite" or connection.is_in_memory_db():
-            raise SkipTest(
-                "ファイル DB の SQLite が必要です（manage.py test は config.settings_test を使用）。"
-            )
+            raise SkipTest("ファイル DB の SQLite が必要です。")
         super().setUpClass()
 
     def setUp(self):
@@ -335,7 +333,10 @@ class SQLiteFileDatabaseTestCase(TransactionTestCase):
 
 
 class SQLiteConcurrencyTests(SQLiteFileDatabaseTestCase):
-    """2スレッドで同時に送信し、後続が先行の確定を待ってから判定されることを確認する。"""
+    """2スレッドで同時に送信し、後続が先行の確定を待ってから判定されることを確認する。
+
+    （T02・T04・T05・T17・T18）。
+    """
 
     def concurrent_posts(self, requests):
         clients = [self.logged_in_client() for _ in requests]
@@ -1019,7 +1020,9 @@ class SQLiteLockFailureResponseTests(SQLiteFileDatabaseTestCase):
     def test_output_id_download_view(self):
         employee, _ = self.finalized_month()
         client = self.logged_in_client()
-        client.post(reverse("management:month_csv", args=[employee.pk, 2026, 9]))
+        args = [employee.pk, 2026, 9]
+        detail = client.get(reverse("management:employee_month", args=args))
+        client.post(reverse("management:month_csv", args=args), {"confirmation": detail.context["csv_confirmation"]})
         batch = ExportBatch.objects.get()
         with self.locked("write"):
             response = client.post(reverse("management:batch_download", args=[batch.output_id, "daily"]))
@@ -1028,7 +1031,9 @@ class SQLiteLockFailureResponseTests(SQLiteFileDatabaseTestCase):
 
     def test_employment_edit_view_keeps_input(self):
         employee = self.create_employee()
-        EmploymentInfo.objects.create(employee=employee, department="", hire_date=date(2026, 1, 1))
+        EmploymentInfo.objects.update_or_create(
+            employee=employee, defaults={"department": "", "hire_date": date(2026, 1, 1)},
+        )
         client = self.logged_in_client()
         url = reverse("management:employment_edit", args=[employee.pk])
         with self.locked("read"):
@@ -1056,7 +1061,7 @@ class SQLiteLockFailureResponseTests(SQLiteFileDatabaseTestCase):
     def test_password_change_view(self):
         employee = self.create_employee()
         client = self.logged_in_client(employee)
-        new_password = "ChangedPassword_2026!"
+        new_password = "Changed_2026!xy"
         with self.locked("read"):
             response = client.post(reverse("accounts:password_change"), {
                 "old_password": PASSWORD, "new_password1": new_password,

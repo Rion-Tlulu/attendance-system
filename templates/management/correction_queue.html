@@ -5,8 +5,20 @@
 <div class="page">
     <header class="page-head"><h1>申請一覧</h1></header>
 
+    {% if focus_employee or focus_month %}
+    <div class="notice-box" role="status">
+        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+        <div>
+            <p>{% if focus_employee %}{{ focus_employee.display_name|default:"氏名未設定" }}（{{ focus_employee.employee_number }}）{% endif %}{% if focus_month %}{% if focus_employee %}の{% endif %}{{ focus_month|date:"Y年n月" }}{% endif %}に関係する申請に絞って表示しています。月をまたいで勤務日を移す申請は、移動元と移動先の両方の月に表示します。</p>
+            <p>{% if a04_return_url %}<a class="text-link" href="{{ a04_return_url }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> 同じ社員・月の月次詳細へ戻る</a>　{% endif %}<a class="text-link" href="{% url 'management:corrections' %}?status={{ status_filter }}">絞り込みを解除</a></p>
+        </div>
+    </div>
+    {% endif %}
+
     <section class="card search-card" aria-label="申請の絞り込み">
         <form method="get" class="search-grid" role="search">
+            {% if employee_filter %}<input type="hidden" name="employee" value="{{ employee_filter }}">{% endif %}
+            {% if month_filter %}<input type="hidden" name="month" value="{{ month_filter }}">{% endif %}
             <div class="field">
                 <label for="review-status">申請状態</label>
                 <select id="review-status" name="status">

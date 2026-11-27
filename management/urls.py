@@ -109,7 +109,7 @@ urlpatterns = [
     ),
     path(
         "employees/<int:employee_id>/employment/",
-        employee_details.employement_edit,
+        employee_details.employment_edit,
         name="employment_edit",
     ),
     path(

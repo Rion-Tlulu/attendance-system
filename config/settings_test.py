@@ -19,8 +19,7 @@ from .settings import DATABASES as _BASE_DATABASES
 
 DATABASES = copy.deepcopy(_BASE_DATABASES)
 
-if DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3":
-    DATABASES["default"]["TEST"] = {"NAME": "test_attendance_v156.sqlite3"}
+DATABASES["default"]["TEST"] = {"NAME": "test_attendance_v156.sqlite3"}
 
 NUMBERING_LEDGER_PATH = (
     Path(tempfile.gettempdir()) / "attendance_v156_test" / "numbering-ledger.json"

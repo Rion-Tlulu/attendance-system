@@ -86,7 +86,8 @@
                 {% if action_buttons.clock_out %}{% if action_buttons.break_start %}{% include "components/clock_button.html" with button=action_buttons.clock_out icon="fa-regular fa-clock" secondary=True %}{% else %}{% include "components/clock_button.html" with button=action_buttons.clock_out icon="fa-regular fa-clock" %}{% endif %}{% endif %}
             </div>
 
-            <p class="clock-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 打刻時刻はサーバーで記録されます。通信が切れたときは、もう一度押す前に「今日の記録」で確認してください。</p>
+            {% if buttons %}<p class="clock-note clock-note--logout" id="clock-auto-logout-note"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <strong>打刻後は自動でログアウトします</strong>。ログイン画面に記録した種別と時刻が表示されます。</p>{% endif %}
+            <p class="clock-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 打刻時刻はサーバーで記録されます。通信が切れたときは、もう一度押す前に、必要に応じて再ログインし「最後の記録」または「自分の勤怠」で種別と時刻を確認してください。</p>
         </div>
 
         <aside class="clock-layout__side e01-history-panel" aria-labelledby="today-records-title">
