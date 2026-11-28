@@ -1,7 +1,9 @@
-"""勤怠管理システム 管理者ビュー（v1.4対応）。
+"""管理者画面のビュー（A01 勤怠一覧・A02 申請一覧と詳細・A03 社員管理・A04 月次詳細・A05 操作履歴）。
 
-旧管理機能を維持し、初期パスワードの自動発行・再発行を追加する。
-このファイルのみで認証仕様が完成するわけではない。
+権限は各ビューの business_admin_required で確認し、更新処理では services.py が
+同じトランザクションの中で権限と対象の状態を再確認する（要件定義書 03・11章）。
+A06（権限管理）は role_views.py、A07（部署登録）は department_views.py、
+CSV 出力は export_batches.py・bulk_exports.py、代理申請は proxy_corrections.py にある。
 """
 
 import logging
@@ -18,6 +20,7 @@ from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Q
 from django.http import Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -296,7 +299,7 @@ def correction_queue(request):
         selected = next(iter(page_obj), None)
     review_context = _correction_review_context(request, selected) if selected else {}
 
-    return render(
+    return TemplateResponse(
         request,
         "management/correction_queue.html",
         {
@@ -420,7 +423,9 @@ def correction_review_detail(request, pk, form=None):
         pk=pk,
     )
 
-    return render(request, "management/correction_review.html", _correction_review_context(request, correction, form))
+    return TemplateResponse(
+        request, "management/correction_review.html", _correction_review_context(request, correction, form),
+    )
 
 
 @never_cache
@@ -1186,7 +1191,7 @@ def employee_month(request, employee_id, year, month):
     if next_month is not None and next_month > current_month:
         next_month = None
 
-    return render(
+    return TemplateResponse(
         request,
         "management/employee_month.html",
         {
@@ -1199,7 +1204,8 @@ def employee_month(request, employee_id, year, month):
             "csv_confirmation": csv_confirmation,
             "csv_issue": csv_issue,
             "selector_form": selector_form,
-            "month_employees": Employee.objects.order_by("employee_number"),
+            # 社員選択欄に部署名を表示するため、在籍情報もまとめて読み込む（社員ごとの SQL を避ける）。
+            "month_employees": Employee.objects.select_related("employment_info").order_by("employee_number"),
             "completed_day_count": sum(row.work_seconds is not None for row in report.rows),
             "report": report,
             "rows": report.rows,

@@ -113,6 +113,9 @@ class Notification(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return self.title
+
     @property
     def is_read(self):
         return self.read_at is not None
@@ -225,6 +228,3 @@ class Notification(models.Model):
         except Resolver404:
             return "対象画面へ"
         return self.TARGET_LABELS.get(view_name, "対象画面へ")
-
-    def __str__(self):
-        return self.title

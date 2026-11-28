@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.urls import reverse
 
 from .models import Notification
@@ -6,12 +7,11 @@ from .models import Notification
 
 def visible_notifications(user):
     """現在の権限で閲覧できる本人宛通知。"""
-    queryset = Notification.objects.filter(recipient=user)
-    if not user.is_business_admin:
-        queryset = queryset.filter(is_management=False).exclude(
-            kind=Notification.Kind.CORRECTION_SUBMITTED
-        )
-    return queryset
+    # 既読更新の直前に権限が失われても、DBの現在値で通知を除外する。
+    personal = Q(is_management=False) & ~Q(kind=Notification.Kind.CORRECTION_SUBMITTED)
+    return Notification.objects.filter(recipient=user, recipient__is_active=True).filter(
+        personal | Q(recipient__is_business_admin=True)
+    )
 
 
 def create_notification(

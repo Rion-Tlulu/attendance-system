@@ -92,6 +92,12 @@ class WorkSession(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return (
+            f"{self.employee.employee_number}"
+            f" / {self.work_date}"
+        )
+
     def clean(self):
         super().clean()
 
@@ -147,15 +153,9 @@ class WorkSession(models.Model):
                     "退勤済みには出退勤日時が必要です。"
                 )
 
-    def __str__(self):
-        return (
-            f"{self.employee.employee_number}"
-            f" / {self.work_date}"
-        )
-
 
 class IncompleteOccurrence(models.Model):
-    """One uninterrupted occurrence of a missing clock-out or break end."""
+    """退勤未記録・休憩未終了の1回分の発生（解消するまで同じ発生ID。14章）。"""
 
     class Kind(models.TextChoices):
         CLOCK_OUT = "clock_out", "退勤未記録"
@@ -178,6 +178,9 @@ class IncompleteOccurrence(models.Model):
             condition=models.Q(ended_at__isnull=True),
             name="unique_open_incomplete_occurrence",
         )]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}（勤務ID {self.work_session_id}）"
 
 
 class ClockEvent(models.Model):
@@ -270,6 +273,12 @@ class BreakInterval(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return (
+            f"{self.work_session.work_date}"
+            f" / {self.started_at}"
+        )
+
     def clean(self):
         super().clean()
 
@@ -279,12 +288,6 @@ class BreakInterval(models.Model):
                     "休憩終了は開始より後にしてください。"
                 )
             })
-
-    def __str__(self):
-        return (
-            f"{self.work_session.work_date}"
-            f" / {self.started_at}"
-        )
 
 
 class MonthlyClosing(models.Model):
@@ -364,6 +367,13 @@ class MonthlyClosing(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return (
+            f"{self.employee.employee_number}"
+            f" / {self.target_month:%Y-%m}"
+            f" / {self.get_status_display()}"
+        )
+
     def clean(self):
         super().clean()
 
@@ -390,10 +400,3 @@ class MonthlyClosing(models.Model):
                 raise ValidationError(
                     "確定者と確定日時が必要です。"
                 )
-
-    def __str__(self):
-        return (
-            f"{self.employee.employee_number}"
-            f" / {self.target_month:%Y-%m}"
-            f" / {self.get_status_display()}"
-        )

@@ -14,7 +14,6 @@ from attendance.models import (
 from auditlog.models import AuditLog
 from .models import CorrectionRequest
 from .services import (
-    CorrectionError,
     submit_correction,
 )
 
@@ -502,20 +501,15 @@ class CorrectionFlowTests(TestCase):
 
 """Legacy no-record correction data migration checks."""
 
-from datetime import date
 from importlib import import_module
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.contrib.auth import get_user_model
 from django.apps import apps
 from django.db import connection
 from django.test import TestCase
 
-from attendance.models import WorkSession
-from auditlog.models import AuditLog
-from corrections.models import CorrectionRequest
-from corrections.services import submit_correction
+# CorrectionRequest・submit_correction はファイル先頭でインポート済み。
 
 
 class LegacyNoRecordMigrationTests(TestCase):

@@ -7,10 +7,14 @@ SQLiteデータベースのバックアップ・復元確認。
     python scripts/backup_sqlite.py restore-test
 
 目的：
-    1. 稼働中のSQLiteデータベースをコピー
+    1. 稼働中のSQLiteデータベースをコピー（Online Backup API）
     2. コピー後のデータ整合性を確認
-    3. 一時環境への復元を検証
-    4. 元データベースを変更しない
+    3. 採番の保全記録（台帳）も同じ名前で保存（要件定義書 11章）
+    4. 一時環境への復元を検証
+    5. 元データベース・台帳を変更しない
+
+終了コード：
+    0 成功 / 3 DB は保存済みだが台帳を保全できなかった / その他 失敗（2 は引数の誤り）
 
 注意：
     このアプリの DB は SQLite（db.sqlite3）だけです（PostgreSQL は使いません）。
@@ -215,6 +219,46 @@ def create_backup():
     return destination_path
 
 
+def ledger_backup_path(database_backup_path):
+    """DB バックアップと対になる採番台帳バックアップのパスを返す。"""
+
+    return database_backup_path.with_suffix(".numbering-ledger.json")
+
+
+def backup_numbering_ledger(database_backup_path):
+    """採番の保全記録（台帳）を DB バックアップと同じ名前で保存する。
+
+    要件定義書 11章：バックアップは DB と採番の保全記録の両方を対象とする。
+    台帳は DB の外にあるため、DB だけを保存すると復元時に部署コード・社員番号の
+    使用実績を照合できない。
+
+    戻り値：成功時 True。台帳がない・署名が不正なときは False（DB バックアップは残す）。
+    """
+
+    from management.numbering_ledger import NumberingLedgerError, copy_snapshot_file
+
+    destination = ledger_backup_path(database_backup_path)
+
+    try:
+        copy_snapshot_file(destination)
+    except FileNotFoundError:
+        print(
+            "警告: 採番台帳が見つからないため保全していません。"
+            "manage.py numbering_ledger initialize の実施状況を確認してください。",
+            file=sys.stderr,
+        )
+        return False
+    except NumberingLedgerError as exc:
+        # 署名不一致などでも、調査用に複製したファイルは残す。
+        print(f"警告: 採番台帳を複製しましたが検証できません: {exc}", file=sys.stderr)
+        print("保存先:", destination, file=sys.stderr)
+        return False
+
+    print("採番台帳の保全: OK")
+    print("保存先:", destination)
+    return True
+
+
 # ==========================================
 # 最新バックアップの検索
 # ==========================================
@@ -291,6 +335,17 @@ def restore_test():
         print("テーブル数:", restored_table_count)
         print("整合性チェック: OK")
 
+    # 対になる採番台帳があれば、署名（改ざん・破損の有無）も確認する。
+    # DB との内容照合は、復元先で manage.py numbering_ledger verify を使う（20章）。
+    ledger_path = ledger_backup_path(backup_path)
+    if ledger_path.is_file():
+        from management.numbering_ledger import read_snapshot
+
+        read_snapshot(ledger_path)
+        print("採番台帳の署名確認: OK", ledger_path)
+    else:
+        print("警告: 対になる採番台帳のバックアップがありません。", file=sys.stderr)
+
     print(
         "一時ファイルを削除しました。"
         "元のデータベースは変更していません。"
@@ -320,11 +375,17 @@ def main():
     args = parser.parse_args()
 
     if args.command == "backup":
-        create_backup()
+        database_backup = create_backup()
+        if not backup_numbering_ledger(database_backup):
+            # DB のバックアップは成功しているが、台帳の保全に失敗したことを
+            # 定期実行の監視（終了コード）で検知できるようにする。
+            return 3
 
     elif args.command == "restore-test":
         restore_test()
 
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

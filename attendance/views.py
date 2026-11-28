@@ -9,7 +9,8 @@ from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, OperationalError
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
+from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
@@ -250,7 +251,7 @@ def home(request):
         "work_duration": work_duration,
     }
 
-    return render(
+    return TemplateResponse(
         request,
         "employee/home.html",
         context,
@@ -367,7 +368,7 @@ def monthly_attendance(request):
 
         if not form.is_valid():
 
-            return render(
+            return TemplateResponse(
                 request,
                 "employee/monthly.html",
                 {
@@ -449,7 +450,7 @@ def monthly_attendance(request):
         "work_chart": work_chart,
     }
 
-    return render(
+    return TemplateResponse(
         request,
         "employee/monthly.html",
         context,
@@ -635,7 +636,7 @@ def daily_attendance(request, year, month, day):
         "can_submit_correction": can_submit_correction,
     }
 
-    return render(
+    return TemplateResponse(
         request,
         "employee/daily.html",
         context,

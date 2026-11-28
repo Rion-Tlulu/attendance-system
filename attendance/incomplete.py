@@ -1,4 +1,9 @@
-"""Maintain incomplete occurrence identity on every effective-value change."""
+"""未完了記録の発生 ID の管理（要件定義書 14章「未完了の発生 ID と解消・再発」）。
+
+有効値が変わるたびに、退勤未記録・休憩未終了の種別ごとに発生状態を同じトランザクションで更新する。
+新しく未完了になったら新しい発生 ID、継続中は同じ ID、解消したら終了とする。
+N03 通知（notify_incomplete コマンド）はこの発生 ID 単位で重複を防ぐ。
+"""
 
 from django.utils import timezone
 

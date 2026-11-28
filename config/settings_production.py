@@ -18,7 +18,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
-from .settings import *
+from .settings import *  # noqa: F401,F403  共通設定を読み込み、以下で公開用に上書きする
+from .settings import BASE_DIR, DATABASES, MIDDLEWARE  # 下で参照する値（明示）
 
 # ==========================================
 # 環境変数の取得
@@ -88,12 +89,7 @@ CSRF_TRUSTED_ORIGINS = comma_separated_env("DJANGO_CSRF_TRUSTED_ORIGINS")
 # ポートフォリオ版のため、DB は開発と同じ SQLite だけを使う（PostgreSQL は使わない）。
 # DB は単一ホストの永続ローカル領域に置き、公開先やネットワーク共有に置かない。
 # トランザクション方式とロック待ちは settings.py と同じ値（IMMEDIATE・20秒）を使う。
-
-DB_ENGINE = os.environ.get("DJANGO_DB_ENGINE", "sqlite").strip().lower() or "sqlite"
-
-if DB_ENGINE != "sqlite":
-    # 以前の環境変数（DJANGO_DB_ENGINE=postgresql）が残っている場合に、黙って SQLite で起動しない。
-    raise ImproperlyConfigured("このアプリは SQLite だけに対応しています。DJANGO_DB_ENGINE を外してください。")
+# DJANGO_DB_ENGINE に別の DB が指定された場合の起動拒否は settings.py（共通設定）で行う。
 
 
 def sqlite_database_path():

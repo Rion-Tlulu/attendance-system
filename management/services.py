@@ -7,6 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from attendance.forms import is_supported_month
 from attendance.models import (
     BreakInterval,
     MonthlyClosing,
@@ -367,10 +368,16 @@ def review_correction(
 
 
 def validate_target_month(year, month):
+    """URL の年・月を対象月（1日）に変換する。扱えない年月は AdminActionError。"""
+
     try:
         target = date(year, month, 1)
     except ValueError as exc:
         raise AdminActionError("対象年月が不正です。") from exc
+
+    if not is_supported_month(target):
+        # 翌月を計算できない年月（9999年12月）は 500 にせず不正な年月として扱う。
+        raise AdminActionError("対象年月が不正です。")
 
     return target
 

@@ -436,7 +436,11 @@ def submit_correction(
 
 @transaction.atomic
 def withdraw_correction(*, employee_id, request_id, reason=""):
-    """Normal and proxy withdrawals use distinct actor checks."""
+    """審査中の申請を取り下げる（07章）。
+
+    通常申請は利用中の本人、代理申請は有効な管理者である作成者が取り下げる。
+    代理申請者が失効している場合だけ、対象社員・作成者以外の有効な管理者が理由付きで取り下げられる。
+    """
 
     Employee = get_user_model()
 

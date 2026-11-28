@@ -516,3 +516,19 @@ document.addEventListener("click", (event) => {
   const details = target.matches("details") ? target : target.closest("details");
   if (details) details.open = true;
 });
+
+/* ==============================================
+   画面遷移（app.css の @view-transition）を、ブラウザーが中止した場合の扱い
+   画面サイズの変更などで遷移が中止されると、ブラウザーが作る ViewTransition の
+   Promise が失敗し、未処理のエラーとして記録される。表示・操作には影響しないため、
+   中止を正常な結果として扱い、障害調査のじゃまになるエラー記録を残さない。
+============================================== */
+function ignoreSkippedViewTransition(event) {
+  const transition = event.viewTransition;
+  if (!transition) return;
+  [transition.ready, transition.finished, transition.updateCallbackDone].forEach((promise) => {
+    if (promise) promise.catch(() => {});
+  });
+}
+window.addEventListener("pageswap", ignoreSkippedViewTransition);
+window.addEventListener("pagereveal", ignoreSkippedViewTransition);

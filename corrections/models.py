@@ -127,13 +127,12 @@ class CorrectionRequest(models.Model):
             ),
         ]
 
-    def _fill_subject_from_session(self):
-        if self.work_session_id:
-            session = self.work_session
-            if self.employee_id is None:
-                self.employee_id = session.employee_id
-            if self.work_date is None:
-                self.work_date = session.work_date
+    def __str__(self):
+        return (
+            f"{self.requested_by.employee_number}"
+            f" / {self.work_date}"
+            f" / {self.get_status_display()}"
+        )
 
     def save(self, *args, **kwargs):
         self._fill_subject_from_session()
@@ -141,6 +140,14 @@ class CorrectionRequest(models.Model):
         if update_fields is not None:
             kwargs["update_fields"] = set(update_fields) | {"employee", "work_date"}
         return super().save(*args, **kwargs)
+
+    def _fill_subject_from_session(self):
+        if self.work_session_id:
+            session = self.work_session
+            if self.employee_id is None:
+                self.employee_id = session.employee_id
+            if self.work_date is None:
+                self.work_date = session.work_date
 
     def clean(self):
         super().clean()
@@ -170,10 +177,3 @@ class CorrectionRequest(models.Model):
                     "自分の申請を処理することはできません。"
                 )
             })
-
-    def __str__(self):
-        return (
-            f"{self.requested_by.employee_number}"
-            f" / {self.work_date}"
-            f" / {self.get_status_display()}"
-        )

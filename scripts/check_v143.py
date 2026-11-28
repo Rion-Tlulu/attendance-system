@@ -1,4 +1,7 @@
-"""Read-only audit before and after the v1.4.3 migration."""
+"""v1.4.3 への移行前後に DB を読み取り専用で点検するスクリプト。
+
+旧版の DB を復元・移行するときの照合用に残している（DB への書き込みは行わない）。
+"""
 
 import os
 import sys

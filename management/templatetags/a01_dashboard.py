@@ -20,6 +20,7 @@ from django.utils import timezone
 from attendance.chart_data import (
     build_incomplete_count_chart,
 )
+from attendance.forms import OUT_OF_RANGE_MONTH_MESSAGE, is_supported_month
 from attendance.models import MonthlyClosing, WorkSession
 from corrections.services import pending_corrections_by_employee
 
@@ -55,11 +56,16 @@ def _month_from_query(raw_value):
             int,
             raw_value.split("-"),
         )
-
-        return date(year, month, 1), ""
+        target_month = date(year, month, 1)
 
     except ValueError:
         return current, "対象月を確認してください。"
+
+    if not is_supported_month(target_month):
+        # 翌月を計算できない 9999年12月は、他の不正な年月と同じく当月表示に戻す。
+        return current, OUT_OF_RANGE_MONTH_MESSAGE
+
+    return target_month, ""
 
 
 def _next_month(value):
@@ -176,7 +182,10 @@ def a01_snapshot(context):
 
     Employee = get_user_model()
 
-    employee_qs = Employee.objects.filter(is_staff=False, is_superuser=False)
+    # 未確定月は社員ごとに現行部署を参照するため、在籍情報も一度に取得する。
+    employee_qs = Employee.objects.select_related("employment_info").filter(
+        is_staff=False, is_superuser=False,
+    )
     if employee_filter is not None:
         employee_qs = employee_qs.filter(pk=employee_filter)
     employees = list(employee_qs.order_by("employee_number"))

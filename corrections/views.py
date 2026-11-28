@@ -15,6 +15,7 @@ from django.shortcuts import (
     redirect,
     render,
 )
+from django.template.response import TemplateResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
@@ -619,7 +620,9 @@ def correction_detail(request, pk):
         requested_by=request.user,
     )
 
-    return render(
+    # 通知から開いた場合の既読処理（notifications/middleware.py）は TemplateResponse にだけ働くため、
+    # render ではなく TemplateResponse を返す（14章：対象画面が正常に開いたときだけ既読）。
+    return TemplateResponse(
         request,
         "corrections/detail.html",
         {

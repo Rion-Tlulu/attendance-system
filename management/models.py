@@ -60,15 +60,8 @@ class EmploymentInfo(models.Model):
             )
         ]
 
-    def clean(self):
-        super().clean()
-
-        if self.hire_date and self.leave_date and self.leave_date < self.hire_date:
-            raise ValidationError(
-                {
-                    "leave_date": "退職日は入社日以降にしてください",
-                }
-            )
+    def __str__(self):
+        return f"{self.employee.employee_number}/{self.department or '部署未設定'}"
 
     def save(self, *args, **kwargs):
         from accounts.models import EMPLOYMENT_ATTRIBUTES
@@ -101,12 +94,19 @@ class EmploymentInfo(models.Model):
                 for field, value in retained.items():
                     setattr(employee, field, value)
 
-    def __str__(self):
-        return f"{self.employee.employee_number}/{self.department or '部署未設定'}"
+    def clean(self):
+        super().clean()
+
+        if self.hire_date and self.leave_date and self.leave_date < self.hire_date:
+            raise ValidationError(
+                {
+                    "leave_date": "退職日は入社日以降にしてください",
+                }
+            )
 
 
 class ExportBatch(models.Model):
-    """A pair of CSVs tied to the same closing versions."""
+    """出力ID。日次・月次の CSV を同じ確定版の組で取得するための記録（08章）。"""
 
     output_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     target_month = models.DateField()
@@ -115,6 +115,9 @@ class ExportBatch(models.Model):
     manifest = models.JSONField(default=list)
     invalidated_at = models.DateTimeField(null=True, blank=True)
     invalidation_reason = models.TextField(blank=True)
+
+    def __str__(self):
+        return f"出力ID {self.output_id}（{self.target_month:%Y-%m}）"
 
 
 class Department(models.Model):
@@ -185,6 +188,9 @@ class DepartmentRegistration(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return f"{self.name}（コード {self.code}）"
+
 
 class EmployeeNumberHistory(models.Model):
     """発行済み番号を永久に再利用しないための履歴。"""
@@ -209,6 +215,9 @@ class EmployeeNumberHistory(models.Model):
 
     class Meta:
         ordering = ["issued_at", "pk"]
+
+    def __str__(self):
+        return self.employee_number
 
 
 class EmployeeNumberOperation(models.Model):
@@ -237,3 +246,6 @@ class EmployeeNumberOperation(models.Model):
                 name="unique_employee_number_operation",
             ),
         ]
+
+    def __str__(self):
+        return f"{self.kind} {self.issued_number}"

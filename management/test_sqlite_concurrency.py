@@ -342,7 +342,7 @@ class SQLiteConcurrencyTests(SQLiteFileDatabaseTestCase):
         clients = [self.logged_in_client() for _ in requests]
         results = self.run_concurrently(*[
             (lambda client=client, url=url, data=data: client.post(url, data).status_code)
-            for client, (url, data) in zip(clients, requests)
+            for client, (url, data) in zip(clients, requests, strict=True)
         ])
         for result in results:
             if isinstance(result, Exception):

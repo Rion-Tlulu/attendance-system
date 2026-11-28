@@ -2,6 +2,7 @@ import uuid
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, OperationalError, transaction
@@ -63,6 +64,7 @@ def _is_database_contention(error):
 
 
 @never_cache
+@login_required
 def department_list(request):
     require_department_manager(request)
 
@@ -83,6 +85,7 @@ def department_list(request):
 
 
 @never_cache
+@login_required
 @require_GET
 def department_registration_result(request, operation_id):
     require_department_manager(request)
@@ -96,6 +99,7 @@ def department_registration_result(request, operation_id):
 
 
 @never_cache
+@login_required
 @require_http_methods(["GET", "POST"])
 def department_create(request):
     require_department_manager(request)
@@ -249,6 +253,7 @@ def department_create(request):
 
 
 @never_cache
+@login_required
 @require_http_methods(["GET", "POST"])
 def department_edit(request, pk):
     require_department_manager(request)

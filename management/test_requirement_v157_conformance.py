@@ -219,10 +219,22 @@ class ProductionSQLiteSettingsTests(_SimpleTestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("ImproperlyConfigured", result.stderr)
 
-    def load_with_engine(self, engine):
+    def test_development_and_test_settings_also_reject_other_engines(self):
+        """11章：公開用だけでなく、開発・テスト用の設定でも別の DB 指定で起動を拒否する。"""
+        for module in ("config.settings", "config.settings_test"):
+            with self.subTest(settings=module):
+                result = self.load_with_engine("postgresql", settings_module=module)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ImproperlyConfigured", result.stderr)
+
+    def test_explicit_sqlite_engine_is_allowed_in_development_settings(self):
+        result = self.load_with_engine("sqlite", settings_module="config.settings")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def load_with_engine(self, engine, settings_module="config.settings_production"):
         env = {
             **_os.environ,
-            "DJANGO_SETTINGS_MODULE": "config.settings_production",
+            "DJANGO_SETTINGS_MODULE": settings_module,
             "DJANGO_SECRET_KEY": "s" * 60,
             "DJANGO_ALLOWED_HOSTS": "example.com",
             "PYTHONIOENCODING": "utf-8",

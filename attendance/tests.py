@@ -171,22 +171,15 @@ class Phase2ModelTests(TestCase):
 # 打刻
 import uuid
 
-from datetime import date, datetime
 from unittest.mock import patch
-from zoneinfo import ZoneInfo
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
 from auditlog.models import AuditLog
-from corrections.models import CorrectionRequest
 
 from attendance.models import (
-    BreakInterval,
     ClockEvent,
-    MonthlyClosing,
-    WorkSession,
 )
 from attendance.services import (
     ClockActionError,
@@ -774,21 +767,10 @@ def timezone_to_jst_date(value):
 
 
 # 月次集計
-import uuid
 
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.urls import reverse
 
-from attendance.models import (
-    BreakInterval,
-    ClockEvent,
-    MonthlyClosing,
-    WorkSession,
-)
 from attendance.reporting import (
     build_comparison_rows,
     build_daily_row,
@@ -796,7 +778,6 @@ from attendance.reporting import (
     calculate_duration,
     format_duration,
 )
-from corrections.models import CorrectionRequest
 
 
 class Phase6Tests(TestCase):
@@ -1197,13 +1178,9 @@ class Phase6Tests(TestCase):
 # E01 打刻ホーム
 """E01 打刻ホームの表示テスト。"""
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.urls import reverse
 from django.utils import timezone
 
-from attendance.models import WorkSession
-from corrections.models import CorrectionRequest
 
 
 class E01ClockHomeTests(TestCase):
@@ -1360,13 +1337,9 @@ class E01ClockHomeTests(TestCase):
 # E02 月次勤怠
 """E02 自分の勤怠（月次一覧）の表示テスト。"""
 
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 
-from attendance.models import WorkSession
 
 
 class E02MonthlyUiTests(TestCase):
@@ -1481,16 +1454,9 @@ class E02MonthlyUiTests(TestCase):
 # E03 日別詳細
 """E03 日別詳細・修正申請のUIテスト。"""
 
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
-from django.urls import reverse
-from django.utils import timezone
 
-from attendance.models import MonthlyClosing, WorkSession
-from corrections.models import CorrectionRequest
 
 
 class E03UiTests(TestCase):
@@ -1712,9 +1678,7 @@ class E03UiTests(TestCase):
         )
 
 
-from datetime import date
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from attendance.chart_data import (
@@ -1722,7 +1686,6 @@ from attendance.chart_data import (
     build_incomplete_count_chart,
     format_seconds,
 )
-from attendance.models import WorkSession
 
 
 class F11ChartTests(TestCase):
@@ -1779,9 +1742,7 @@ class F11ChartTests(TestCase):
 # F11: Chart.js用データのテスト
 # ==========================================
 
-from datetime import date
 from types import SimpleNamespace
-from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -1790,7 +1751,6 @@ from attendance.chart_data import (
     iter_month_days,
     work_result,
 )
-from attendance.models import WorkSession
 
 
 class F11ChartUnitTests(SimpleTestCase):
@@ -1919,16 +1879,10 @@ class F11ChartUnitTests(SimpleTestCase):
 
 """Acceptance checks for the v1.4.3 interval and proxy rules."""
 
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
 
-from django.contrib.auth import get_user_model
-from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from attendance.models import WorkSession
 from attendance.validation import employment_dates, month_integrity_issues, overlapping_sessions
-from corrections.models import CorrectionRequest
 from corrections.services import submit_correction, withdraw_correction
 from management.services import AdminActionError, review_correction
 from management.csv_format import csv_safe

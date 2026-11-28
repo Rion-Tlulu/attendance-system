@@ -95,6 +95,20 @@ class ManagementAccessControlTests(TestCase):
                     else:
                         self.assertIn(response.status_code, {403, 405})
 
+    def test_anonymous_get_leads_to_login_page_on_every_screen(self):
+        """未ログインで画面を開いたときは、部署登録（A07）を含め全画面でログイン画面へ案内する。
+
+        以前は A07 だけ 403（アクセスできません）になり、再ログインの導線がなかった。
+        """
+        login_url = reverse("accounts:login")
+        for name, url in self.urls:
+            with self.subTest(name=name):
+                response = self.client.get(url)
+                if response.status_code == 405:
+                    continue  # POST 専用の URL
+                self.assertEqual(response.status_code, 302, name)
+                self.assertTrue(response["Location"].startswith(login_url), name)
+
     def test_general_employee_is_denied(self):
         self.client.force_login(self.employee)
         self._assert_all_denied()

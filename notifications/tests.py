@@ -226,7 +226,7 @@ class NotificationTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_05_open_marks_as_read_after_destination_loads(self):
+    def test_05_open_marks_as_read_only_by_post_after_destination_loads(self):
         notification = self.make_user_notification()
 
         self.client.force_login(self.employee)
@@ -242,9 +242,24 @@ class NotificationTests(TestCase):
 
         notification.refresh_from_db()
         self.assertIsNone(notification.read_at)
-        self.client.get(response.url)
+        destination = self.client.get(response.url)
+        read_url = reverse("notifications:read", args=[notification.pk])
+        self.assertEqual(destination.context["notification_open_read_url"], read_url)
+        self.assertContains(destination, "data-notification-open-read")
+        notification.refresh_from_db()
+        self.assertIsNone(notification.read_at)
+        result = self.client.post(read_url, HTTP_ACCEPT="application/json")
+        self.assertEqual(result.json(), {"ok": True, "unread_count": 0})
         notification.refresh_from_db()
         self.assertIsNotNone(notification.read_at)
+
+    def test_unavailable_destination_leaves_notification_unread(self):
+        notification = self.make_user_notification(reverse("management:employees"))
+        self.client.force_login(self.employee)
+        response = self.client.post(reverse("notifications:open", args=[notification.pk]), follow=True)
+        self.assertNotContains(response, "data-notification-open-read", status_code=403)
+        notification.refresh_from_db()
+        self.assertIsNone(notification.read_at)
 
     def test_06_external_redirect_rejected(self):
         notification = self.make_user_notification(target_path="//example.invalid/")
@@ -299,7 +314,7 @@ class NotificationTests(TestCase):
             reverse("notifications:read", args=[first.pk]),
             HTTP_ACCEPT="application/json",
         )
-        self.assertEqual(response.json(), {"ok": True})
+        self.assertEqual(response.json(), {"ok": True, "unread_count": 1})
         self.assertEqual(
             self.client.post(reverse("notifications:read", args=[other.pk])).status_code, 404,
         )
@@ -345,17 +360,14 @@ class NotificationTests(TestCase):
 from datetime import timedelta
 from io import StringIO
 
-from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 
 from attendance.models import (
     MonthlyClosing,
-    WorkSession,
 )
-from corrections.models import CorrectionRequest
-from notifications.models import Notification
+# Notification はファイル先頭でインポート済み。
 
 
 class IncompleteNotificationTests(TestCase):
@@ -533,18 +545,13 @@ class IncompleteNotificationTests(TestCase):
 
 """Occurrence identity survives notification cleanup and detects recurrence."""
 
-from datetime import date, datetime
 from importlib import import_module
-from zoneinfo import ZoneInfo
 
 from django.apps import apps
-from django.contrib.auth import get_user_model
-from django.core.management import call_command
 from django.test import TestCase
 
 from attendance.incomplete import sync_incomplete_occurrences
-from attendance.models import IncompleteOccurrence, WorkSession
-from notifications.models import Notification
+from attendance.models import IncompleteOccurrence
 
 
 class IncompleteOccurrenceTests(TestCase):

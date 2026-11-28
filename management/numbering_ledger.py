@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -127,6 +128,25 @@ def _write_locked(path, payload):
         temporary.unlink(missing_ok=True)
 
 
+def copy_snapshot_file(destination, path=None):
+    """保全記録ファイルを、書き込み中でない状態で destination へ複製する（バックアップ用）。
+
+    11章：バックアップは DB と採番の保全記録の両方を対象とする。
+    書き込みと同じファイルロックの中で複製するため、書き込み途中の内容は複製しない。
+    署名が不正でも証跡として複製したうえで NumberingLedgerError を送出する
+    （呼び出し側は複製済みであることを前提に、運用担当へ異常を知らせる）。
+
+    戻り値は複製先の Path。保全記録が存在しない場合は FileNotFoundError。
+    """
+    path = Path(path or settings.NUMBERING_LEDGER_PATH)
+    destination = Path(destination)
+    with _file_lock(path):
+        data = path.read_bytes()
+        destination.write_bytes(data)
+        _read_locked(destination)
+    return destination
+
+
 def export_snapshot(path=None):
     path = Path(path or settings.NUMBERING_LEDGER_PATH)
     with _file_lock(path):
@@ -155,8 +175,16 @@ def verify_snapshot(path=None):
 
 
 def _test_database():
-    name = str(connection.settings_dict["NAME"])
-    return name.startswith("test_") or name.startswith("file:memorydb_")
+    database = connection.settings_dict
+    name = str(database["NAME"])
+    test_name = database["TEST"]["NAME"]
+    if name.startswith("file:memorydb_") or name == test_name:
+        return True
+    if not test_name:
+        return False
+    # 並列テストではDjangoがファイル名にワーカー番号を付ける。
+    filename, extension = os.path.splitext(test_name)
+    return re.fullmatch(rf"{re.escape(filename)}_[0-9]+{re.escape(extension)}", name) is not None
 
 
 def require_numbering_ready():

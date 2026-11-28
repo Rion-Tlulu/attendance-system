@@ -146,6 +146,7 @@ document.addEventListener("DOMContentLoaded", () => {
       items = data.items;
       updateCount(data.unread_count);
       render();
+      return true;
     } catch (_error) {
       if (version !== requestVersion || panel.hidden) return;
       // 失敗を0件と表示しない（14章）。
@@ -157,9 +158,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const response = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
+      redirect: "error",
       headers: { Accept: "application/json", "X-CSRFToken": csrfToken() },
     });
     if (!response.ok) throw new Error("failed");
+    const data = await response.json();
+    if (data.ok !== true) throw new Error("failed");
+    return data;
   }
 
   async function markRead(event, form) {
@@ -168,8 +173,7 @@ document.addEventListener("DOMContentLoaded", () => {
     button.disabled = true;
     try {
       await postJson(form.action);
-      await load();
-      status.textContent = "通知を既読にしました。";
+      if (await load()) status.textContent = "通知を既読にしました。";
     } catch (_error) {
       button.disabled = false;
       status.textContent = "既読にできませんでした。時間をおいて再試行してください。";
@@ -182,8 +186,7 @@ document.addEventListener("DOMContentLoaded", () => {
     readAllButton.disabled = true;
     try {
       await postJson(readAllForm.action);
-      await load();
-      status.textContent = "表示中の未読通知を既読にしました。";
+      if (await load()) status.textContent = "表示中の未読通知を既読にしました。";
     } catch (_error) {
       readAllButton.disabled = false;
       status.textContent = "既読にできませんでした。時間をおいて再試行してください。";
@@ -222,6 +225,21 @@ document.addEventListener("DOMContentLoaded", () => {
   backdrop.addEventListener("click", hide);
   unreadFilter?.addEventListener("change", load);
   readAllForm?.addEventListener("submit", markAllRead);
+
+  const openedNotification = document.querySelector("[data-notification-open-read]");
+  if (openedNotification) {
+    const destinationHeading = document.querySelector("main h1");
+    if (destinationHeading && document.activeElement === document.body) {
+      destinationHeading.tabIndex = -1;
+      destinationHeading.focus();
+    }
+    postJson(openedNotification.action)
+      .then(({ unread_count: count }) => {
+        if (panel.hidden) updateCount(count);
+        else load();
+      })
+      .catch(() => { document.querySelector("[data-notification-open-error]").hidden = false; });
+  }
   panel.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { hide(); return; }
     if (event.key !== "Tab") return;

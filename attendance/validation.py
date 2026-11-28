@@ -1,4 +1,8 @@
-"""Shared checks for the effective working interval and employment dates."""
+"""有効勤務の時間区間と在籍期間の共通チェック（要件定義書 06・07章）。
+
+打刻・修正申請・承認・月次確定で同じ判定を使う。勤務日をまたぐ時間重複
+（端点の一致は許可）、在籍期間外の勤務、月次の不整合の検出を担う。
+"""
 
 import calendar
 
@@ -51,19 +55,30 @@ def employed_during_month(employee, target_month):
 
 
 def overlapping_sessions(employee, start, end, *, exclude_session_id=None):
-    """Compare only the proposed interval with other effective intervals.
+    """提案された勤務区間（start〜end）と、同じ社員の他の有効勤務との時間重複を返す（06章）。
 
-    A zero-length interval has no overlap. An open interval extends indefinitely.
-    Existing unrelated bad records must not prevent a local correction.
+    - 時間幅のない区間（実働0時間）は重複を作らない。端点だけの一致（退勤07:00と出勤07:00）は許可。
+    - 退勤未記録（end が None）の区間は、出勤以後が開いた区間として扱う。
+    - 比較するのは変更対象の区間だけ。無関係な旧データ同士の不整合は、この訂正を妨げない。
     """
     if start is None or (end is not None and end <= start):
         return []
-    sessions = WorkSession.objects.filter(
+    sessions = _effective_sessions(employee)
+    if exclude_session_id is not None:
+        sessions = sessions.exclude(pk=exclude_session_id)
+    return _conflicting(sessions, start, end)
+
+
+def _effective_sessions(employee):
+    """時間重複の比較対象になる有効勤務（出勤日時があり、記録なしではないもの）。"""
+    return WorkSession.objects.filter(
         employee=employee,
         clock_in_at__isnull=False,
     ).exclude(status=WorkSession.Status.NO_RECORD)
-    if exclude_session_id is not None:
-        sessions = sessions.exclude(pk=exclude_session_id)
+
+
+def _conflicting(sessions, start, end):
+    """sessions のうち、区間 start〜end と時間が重なる勤務を返す（端点だけの一致は重複にしない）。"""
     conflicts = []
     for other in sessions:
         other_start, other_end = other.clock_in_at, other.clock_out_at
@@ -75,7 +90,10 @@ def overlapping_sessions(employee, start, end, *, exclude_session_id=None):
 
 
 def month_integrity_issues(employee, target_month, *, dates=None):
-    """Find invalid effective sessions, using the frozen employment dates when supplied."""
+    """対象月の有効勤務の不整合（在籍期間外・時間計算・重複・未完了）を一覧にする（07章 F08）。
+
+    dates を渡した場合（確定版の在籍日）はそれを使い、渡さない場合は現在の在籍日を使う。
+    """
     dates = employment_dates(employee) if dates is None else dates
     issues = []
     sessions = WorkSession.objects.filter(
@@ -83,6 +101,9 @@ def month_integrity_issues(employee, target_month, *, dates=None):
         work_date__year=target_month.year,
         work_date__month=target_month.month,
     ).exclude(status=WorkSession.Status.NO_RECORD).prefetch_related("break_intervals")
+    # 重複の比較対象（同じ社員の全有効勤務）は1回だけ読み込み、勤務ごとの再取得を避ける。
+    # 判定は overlapping_sessions と同じ _conflicting を使う。
+    all_effective = list(_effective_sessions(employee))
     for session in sessions:
         if not is_employed_on(employee, session.work_date, dates=dates):
             issues.append((session.work_date, "在籍期間外"))
@@ -90,7 +111,9 @@ def month_integrity_issues(employee, target_month, *, dates=None):
         if start is None or (end is not None and end < start):
             issues.append((session.work_date, "出退勤の日時"))
             continue
-        if overlapping_sessions(employee, start, end, exclude_session_id=session.pk):
+        if (end is None or start < end) and _conflicting(
+            [other for other in all_effective if other.pk != session.pk], start, end,
+        ):
             issues.append((session.work_date, "他の勤務との時間重複"))
         if end is None:
             issues.append((session.work_date, "退勤未記録"))

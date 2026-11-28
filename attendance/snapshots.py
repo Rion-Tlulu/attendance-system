@@ -1,4 +1,8 @@
-"""Frozen values used by finalized month views and CSV handoff."""
+"""月次確定時に保存する確定版の値（要件定義書 08章）。
+
+確定中の E02・E03・A04 の表示と CSV は、ここで作った同じ確定版を参照する。
+社員情報（番号・氏名・部署・在籍日）も確定時点の値を保存し、後の変更を反映しない。
+"""
 
 from .models import WorkSession
 from .validation import employment_dates, is_employed_on

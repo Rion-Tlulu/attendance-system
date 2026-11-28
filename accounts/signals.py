@@ -7,13 +7,17 @@ from django.dispatch import receiver
 
 from auditlog.models import AuditLog
 from .audit_context import current_actor
+from .login_identifiers import recorded_login_identifier
 
 Employee = get_user_model()
 
 
 @receiver(user_login_failed, dispatch_uid="attendance_auth_failure_audit")
 def audit_login_failure(sender, credentials, request, **kwargs):
-    employee_number = str(credentials.get("employee_number") or credentials.get("username") or "")[:20]
+    # 登録済みの社員番号だけを記録し、誤入力したパスワードなどは残さない。
+    employee_number = recorded_login_identifier(
+        credentials.get("employee_number") or credentials.get("username")
+    )
     AuditLog.objects.create(
         action=AuditLog.Action.AUTH_FAILURE,
         target_model="Employee",

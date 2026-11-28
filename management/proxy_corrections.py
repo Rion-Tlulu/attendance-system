@@ -1,4 +1,8 @@
-"""Manager workflow for correcting an inactive employee's attendance."""
+"""停止中社員の代理申請と取り下げ（要件定義書 07章「停止中社員の代理申請」・T13）。
+
+有効な業務管理者が、対象社員以外の立場で A04 から代理申請を入力・確認・送信する。
+承認・差戻しは別の有効な管理者が A02 で行う（作成者本人は不可）。
+"""
 
 from datetime import date, datetime
 

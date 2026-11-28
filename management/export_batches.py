@@ -1,4 +1,9 @@
-"""Coordinated CSV export from frozen monthly closing values."""
+"""確定版から作る CSV 出力（出力 ID の発行・取得・失効。要件定義書 08章 F08）。
+
+日次明細と月次集計は、同じ出力 ID に固定した社員ごとの現行確定版から作る。
+取得のたびに権限・確定版・検査状態・番号重複を照合し、条件を失った出力 ID は失効させる。
+取得の成否は監査履歴（AuditLog の CSV_EXPORT）に残す。
+"""
 
 import csv
 import io
@@ -32,7 +37,7 @@ def _jst(value):
 
 
 def export_roster(employees, closings):
-    """The identities shown to the operator, paired with the versions being confirmed."""
+    """発行前の確認画面に表示する対象者（番号・氏名・部署）と、固定する確定版の組を返す。"""
     roster = []
     for employee in sorted(employees, key=lambda item: item.pk):
         closing = closings.get(employee.pk)
@@ -136,7 +141,10 @@ def export_issues(employees, closings, target_month):
 
 
 def create_export_batch(actor, employees, target_month, *, confirmation=None):
-    """Caller holds a transaction; freeze the confirmed closing versions."""
+    """出力IDを発行し、対象社員ごとの現行確定版を固定する。呼び出し側でトランザクションを開始しておく。
+
+    0人・確定版なし・不整合・番号重複などがあれば ValueError（範囲全体の発行を拒否。08章）。
+    """
     if not employees:
         raise ValueError("対象社員がいません。")
     closings = export_closings(employees, target_month, lock=True)
@@ -157,7 +165,7 @@ def create_export_batch(actor, employees, target_month, *, confirmation=None):
 
 
 def invalidate_batches_for_closing(closing):
-    """Keep the first invalidation time and reason, even after the month is recertified."""
+    """解除・再確定された確定版を含む出力IDを失効させる。最初の失効日時と理由を保持する（再確定後も残す）。"""
     batches = ExportBatch.objects.filter(target_month=closing.target_month, invalidated_at__isnull=True)
     affected = [
         pk for pk, manifest in batches.values_list("pk", "manifest").iterator()
@@ -170,7 +178,7 @@ def invalidate_batches_for_closing(closing):
 
 
 def current_snapshots(batch, *, lock=True):
-    """Reject either file if any member has been reopened, recertified or blocked."""
+    """出力IDに固定した確定版を返す。1人でも解除・再確定・出力停止なら ValueError（日次・月次とも取得不可）。"""
     if batch.invalidated_at:
         raise ValueError(batch.invalidation_reason)
     manifest = batch.manifest

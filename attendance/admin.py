@@ -1,3 +1,6 @@
-from django.contrib import admin
+"""Django 管理サイト（/admin/）への登録。
 
-# Register your models here.
+要件定義書 11章：Django admin は技術運用に限定し、業務の画面は専用に作る。
+このアプリのモデルは業務画面と監査履歴を通して扱うため、管理サイトには登録していない。
+技術運用で必要になった場合だけ、ここで admin.site.register を使って登録する。
+"""

@@ -4,7 +4,7 @@ from django.core import signing
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import HttpResponseRedirect, JsonResponse
+from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +16,6 @@ from django.views.decorators.http import (
 
 from config.db_errors import SAVE_FAILURE_ERRORS, UNCONFIRMED_SAVE_MESSAGE, log_save_failure
 
-from .models import Notification
 from .services import visible_notifications
 
 
@@ -60,10 +59,6 @@ def notification_list(request):
     else:
         status = "all"
 
-    unread_count = visible_notifications(request.user).filter(
-        read_at__isnull=True,
-    ).count()
-
     page_obj = Paginator(notifications, 20).get_page(request.GET.get("page"))
 
     return render(
@@ -72,7 +67,6 @@ def notification_list(request):
         {
             "page_obj": page_obj,
             "status_filter": status,
-            "unread_count": unread_count,
         },
     )
 
@@ -107,14 +101,12 @@ def mark_read(request, pk):
     """本人が現在閲覧できる通知1件だけを既読にする（14章 個別既読）。"""
 
     wants_json = "application/json" in request.headers.get("Accept", "")
-    notification = get_object_or_404(
-        visible_notifications(request.user),
-        pk=pk,
-        recipient=request.user,
-    )
+    available = visible_notifications(request.user).filter(pk=pk)
     try:
         # 既読済みの日時は更新しない。
-        Notification.objects.filter(pk=notification.pk, read_at__isnull=True).update(read_at=timezone.now())
+        updated = available.filter(read_at__isnull=True).update(read_at=timezone.now())
+        if not updated and not available.exists():
+            raise Http404
     except SAVE_FAILURE_ERRORS:
         log_save_failure("notification_mark_read", employee_id=request.user.pk)
         if wants_json:
@@ -122,7 +114,8 @@ def mark_read(request, pk):
         messages.error(request, UNCONFIRMED_SAVE_MESSAGE)
 
     if wants_json:
-        return JsonResponse({"ok": True})
+        unread_count = visible_notifications(request.user).filter(read_at__isnull=True).count()
+        return JsonResponse({"ok": True, "unread_count": unread_count})
     url = reverse("notifications:list")
     if request.POST.get("status") == "unread":
         url += "?status=unread"

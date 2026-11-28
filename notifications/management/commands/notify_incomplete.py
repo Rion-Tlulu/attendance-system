@@ -1,4 +1,8 @@
-"""Notify each recipient once per unresolved incomplete occurrence."""
+"""N03 未完了記録の日次通知コマンド（要件定義書 13・14章・T16）。
+
+毎日 09:00（日本時間）に実行する。前日以前の勤務日で、処理時点でも継続中の
+未完了の発生 ID ごとに、受信者へ1回だけ通知する（再実行しても重複しない）。
+"""
 
 from datetime import timedelta
 

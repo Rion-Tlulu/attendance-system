@@ -27,9 +27,8 @@
           integrity="sha384-2RNNQHI9yrjVDjr8zReHCzBa25B4jlokRSel4Cnp9s+PCUDvwxBq8ZbIODO51CZL"
           crossorigin="anonymous">
 
-    <link rel="stylesheet" href="{% static 'css/theme.css' %}">
-    {# 2026年11月のデザイン刷新（濃い緑のヘッダー・クリーム色の画面）。theme.css の上に重ねる。 #}
-    <link rel="stylesheet" href="{% static 'css/refresh.css' %}">
+    {# 全画面共通のスタイル（旧 theme.css と旧 refresh.css を統合。構成はファイル冒頭の説明を参照）。 #}
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
     {% block extra_css %}{% endblock %}
 </head>
 
@@ -110,6 +109,12 @@
 
         {% include "components/messages.html" %}
         {% block content %}{% endblock %}
+        {% if notification_open_read_url %}
+        <form method="post" action="{{ notification_open_read_url }}" data-notification-open-read hidden>{% csrf_token %}</form>
+        <p data-notification-open-error hidden>
+            既読にできませんでした。<a href="{% url 'notifications:list' %}">通知一覧</a>で状態をご確認ください。
+        </p>
+        {% endif %}
 
 {% if request.user.is_authenticated and not request.user.must_change_password %}
     </main>
