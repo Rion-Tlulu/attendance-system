@@ -1,29 +1,63 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}アカウントと使い方 | 勤怠管理{% endblock %}
 
 {% block content %}
 <div class="page">
-    <header class="page-head"><h1>アカウントと使い方</h1></header>
+    <header class="page-head"><h1><i class="fa-solid fa-gear" aria-hidden="true"></i>アカウントと使い方</h1></header>
 
-    <div class="card">
-        <section aria-labelledby="usage-title">
-            <h2 class="section-bar" id="usage-title">使い方</h2>
-            <details class="accordion" open>
-                <summary>打刻のしかた</summary>
+    <div class="account-layout">
+    <section class="card account-card" aria-labelledby="account-title">
+        <div class="account-card__body">
+            <h2 class="card-title" id="account-title"><i class="fa-solid fa-user" aria-hidden="true"></i>アカウント情報</h2>
+            <dl class="kv-table kv-table--strong">
+                <dt>社員番号</dt><dd>{{ employee_number }}</dd>
+                <dt>氏名</dt><dd>{{ display_name }}</dd>
+                <dt>部署</dt><dd>{{ department_label }}</dd>
+                <dt>権限</dt><dd>{{ account_role }}</dd>
+            </dl>
+        </div>
+        <img class="account-card__illust" src="{% static 'img/deskwork.png' %}" alt="" width="220" height="165">
+    </section>
+
+    <section class="card" aria-labelledby="password-title">
+        <h2 class="card-title" id="password-title"><i class="fa-solid fa-lock" aria-hidden="true"></i>パスワード変更</h2>
+        <form method="post" action="{% url 'accounts:password_change' %}" class="password-inline">
+            {% csrf_token %}
+            {% include "components/password_fields.html" with password_form=password_form %}
+            <div class="password-inline__actions">
+                <button type="submit" class="btn btn--lg"><i class="fa-solid fa-key" aria-hidden="true"></i> パスワードを変更する</button>
+            </div>
+        </form>
+    </section>
+    </div>
+
+    <section class="card" aria-labelledby="usage-title">
+        <h2 class="card-title" id="usage-title"><i class="fa-solid fa-book-open" aria-hidden="true"></i>使い方</h2>
+        <div class="usage-list">
+            <details class="accordion">
+                <summary><i class="fa-solid fa-desktop" aria-hidden="true"></i>初めてログインする</summary>
                 <div class="accordion__body">
-                    <p>仕事を始めるときは「出勤」を押します。休憩に入るときは「休憩開始」、戻ったら「休憩終了」、仕事を終えるときは「退勤」を押します。</p>
+                    <p>管理者から受け取った社員番号と初期パスワードでログインし、8〜16文字の新しいパスワードに変更します。初期パスワードの有効期限は発行から72時間です。</p>
+                    <a class="chev-link" href="{% url 'accounts:guide' %}"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                </div>
+            </details>
+            <details class="accordion">
+                <summary><i class="fa-regular fa-clock" aria-hidden="true"></i>出勤・休憩・退勤を記録する</summary>
+                <div class="accordion__body">
+                    <p>仕事を始めるときは「出勤」を押します。休憩に入るときは「休憩開始」、戻ったら「休憩終了」、仕事を終えるときは「退勤」を押します。どの打刻でも、保存後は自動でログアウトします。</p>
                     <a class="chev-link" href="{% url 'accounts:guide' %}#clocking"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
                 </div>
             </details>
             <details class="accordion">
-                <summary>打刻を修正する</summary>
+                <summary><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>打刻忘れや時刻の間違いを直す</summary>
                 <div class="accordion__body">
                     <p>「自分の勤怠」で対象の日付を選び、日別詳細の「修正を申請」から正しい時刻と理由を入力します。結果は右上の「通知」で確認できます。</p>
                     <a class="chev-link" href="{% url 'accounts:guide' %}#correction"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
                 </div>
             </details>
             <details class="accordion">
-                <summary>自分の勤怠を確認する</summary>
+                <summary><i class="fa-regular fa-calendar-days" aria-hidden="true"></i>自分の勤怠を確認する</summary>
                 <div class="accordion__body">
                     <p>「自分の勤怠」で月を選ぶと、日別の出勤・退勤・休憩・実働時間と月の合計を確認できます。</p>
                     <a class="chev-link" href="{% url 'accounts:guide' %}#monthly"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
@@ -31,37 +65,21 @@
             </details>
             {% if is_business_admin %}
             <details class="accordion">
-                <summary>管理者の操作</summary>
+                <summary><i class="fa-solid fa-users" aria-hidden="true"></i>管理者の操作</summary>
                 <div class="accordion__body">
                     <p>管理画面では社員・部署登録、申請の確認、月次確定とCSV出力、業務管理者の権限管理を行います。自分の打刻は社員画面から行います。</p>
                     <a class="chev-link" href="{% url 'accounts:guide' %}#manager"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
                 </div>
             </details>
             {% endif %}
-            <p class="mt-16"><a class="chev-link" href="{% url 'accounts:guide' %}"><span>使い方ガイドをすべて見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></p>
-        </section>
-
-        <section class="mt-24" aria-labelledby="account-title">
-            <h2 class="section-bar" id="account-title">アカウント</h2>
-            <dl class="kv-table kv-table--strong">
-                <dt>社員番号</dt><dd>{{ employee_number }}</dd>
-                <dt>氏名</dt><dd>{{ display_name }}</dd>
-                <dt>部署</dt><dd>{{ department_label }}</dd>
-                <dt>権限</dt><dd>{{ account_role }}</dd>
-            </dl>
-            <div class="btn-stack btn-stack--inset">
-                <a class="btn btn--md" href="{% url 'accounts:password_change' %}">パスワード変更</a>
-                <a class="btn btn--md btn--outline" href="#account-contact">問い合わせ先</a>
-                <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
-                    <button type="submit" class="btn btn--md btn--outline btn--block">ログアウト</button>
-                </form>
-            </div>
-        </section>
-    </div>
-
-    <section class="card" id="account-contact" tabindex="-1" aria-labelledby="account-contact-title">
-        <h2 class="card-title" id="account-contact-title">問い合わせ先</h2>
-        <p>勤怠管理システムの操作や不明点、ログインできない場合は、社内の管理担当者（社内問い合わせ窓口）にお問い合わせください。</p>
+            <details class="accordion" id="account-contact">
+                <summary><i class="fa-regular fa-envelope" aria-hidden="true"></i>お問い合わせ</summary>
+                <div class="accordion__body">
+                    <p>勤怠管理システムの操作や不明点、ログインできない場合は、社内の管理担当者（社内問い合わせ窓口）にお問い合わせください。</p>
+                </div>
+            </details>
+        </div>
+        <p class="mt-16"><a class="chev-link" href="{% url 'accounts:guide' %}"><span>使い方ガイドをすべて見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></p>
     </section>
 </div>
 {% endblock %}

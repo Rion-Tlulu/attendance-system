@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="page">
-    <header class="page-head"><h1>打刻ホーム</h1></header>
+    <header class="page-head"><h1><i class="fa-solid fa-house" aria-hidden="true"></i>打刻ホーム</h1></header>
 
     {% if pending_request %}
     <div class="notice-box notice-box--warning" role="status">
@@ -32,112 +32,60 @@
     </div>
     {% endif %}
 
-    <section class="card clock-layout e01-main-grid" aria-label="打刻">
-        <div class="clock-layout__main">
-            <div class="clock-hero clock-hero--stack e01-clock-panel">
-                <p class="clock-hero__date">{{ today|date:"Y年n月j日（D）" }}</p>
-                <time id="e01-current-time" class="clock-hero__time" datetime="{{ now|date:'c' }}" data-server-time="{{ now|date:'c' }}">{{ now|date:"H:i" }}</time>
-                <p class="clock-hero__status">
-                    <span class="clock-hero__status-icon" aria-hidden="true">
-                        {% if not session %}<i class="fa-solid fa-house"></i>
-                        {% elif session.status == "working" %}<i class="fa-solid fa-briefcase"></i>
-                        {% elif session.status == "on_break" %}<i class="fa-solid fa-mug-saucer"></i>
-                        {% else %}<i class="fa-solid fa-check"></i>{% endif %}
-                    </span>
-                    <span>
-                        {% if not session %}未出勤
-                        {% elif session.status == "working" %}勤務中
-                        {% elif session.status == "on_break" %}休憩中
-                        {% elif session.status == "completed" %}退勤済み
-                        {% else %}{{ session.get_status_display }}{% endif %}
-                    </span>
-                </p>
-                <img class="clock-hero__art" src="{% static 'img/desk-illustration.png' %}" alt="" width="240" height="160">
+    <div class="e01-main-grid" aria-label="打刻" role="group">
+        {# 日付・時刻・勤務状態・最後の打刻 #}
+        <section class="card clock-card e01-clock-panel" aria-label="現在の勤務状態">
+            <div class="clock-card__body">
+                <p class="clock-card__date"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i>{{ today|date:"Y年n月j日（D）" }}</p>
+                <time id="e01-current-time" class="clock-card__time" datetime="{{ now|date:'c' }}" data-server-time="{{ now|date:'c' }}">{{ now|date:"H:i:s" }}</time>
+                <div class="clock-card__state">
+                    <p class="status-pill status-pill--{% if not session %}off{% elif session.status == 'working' %}working{% elif session.status == 'on_break' %}break{% else %}done{% endif %}">
+                        <i class="fa-solid {% if not session %}fa-house{% elif session.status == 'working' %}fa-user{% elif session.status == 'on_break' %}fa-mug-saucer{% else %}fa-check{% endif %}" aria-hidden="true"></i>
+                        <span>{% if not session %}未出勤{% elif session.status == "working" %}勤務中{% elif session.status == "on_break" %}休憩中{% elif session.status == "completed" %}退勤済み{% else %}{{ session.get_status_display }}{% endif %}</span><span class="visually-hidden">、</span>
+                    </p>
+                    <dl class="clock-card__last">
+                        <dt>最後の記録</dt>
+                        <dd>{% if last_event %}{{ last_event.get_kind_display }} {{ last_event.recorded_at|date:"H:i" }}{% if last_event.recorded_at|date:"Y-m-d" != today|date:"Y-m-d" %}<small>（{{ last_event.recorded_at|date:"n月j日" }}）</small>{% endif %}{% else %}記録なし{% endif %}</dd>
+                    </dl>
+                </div>
             </div>
+            <img class="clock-card__illust" src="{% static 'img/deskwork.png' %}" alt="" width="240" height="180">
+        </section>
 
-            <dl class="clock-stats" aria-label="今日の勤務の概要">
-                <div>
-                    <dt><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> 出勤</dt>
-                    <dd>{% if session.clock_in_at %}{{ session.clock_in_at|date:"H:i" }}{% else %}—{% endif %}</dd>
-                </div>
-                <div>
-                    <dt><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> 休憩</dt>
-                    <dd>{% if break_duration %}{{ break_duration }}{% elif breaks %}{{ breaks|length }}<small>回</small>{% else %}—{% endif %}</dd>
-                </div>
-                <div>
-                    <dt><i class="fa-regular fa-clock" aria-hidden="true"></i> {% if work_duration %}実働{% else %}退勤{% endif %}</dt>
-                    <dd>{% if work_duration %}{{ work_duration }}{% elif session.clock_out_at %}{{ session.clock_out_at|date:"H:i" }}{% else %}—{% endif %}</dd>
-                </div>
-            </dl>
-
-            <p class="clock-guide">
-                {% if action_buttons.clock_in %}仕事を始めるときは「出勤」を押します。
-                {% elif action_buttons.break_start %}休憩に入るときは「休憩開始」を押します。
-                {% elif action_buttons.break_end %}仕事に戻るときは「休憩終了」を押します。
-                {% elif session.status == "completed" %}本日の勤務は記録済みです。
-                {% else %}現在、打刻できる操作はありません。
-                {% endif %}
-            </p>
-
-            <div class="clock-actions" role="group" aria-label="打刻操作">
-                {% if action_buttons.clock_in %}{% include "components/clock_button.html" with button=action_buttons.clock_in icon="fa-solid fa-right-to-bracket" %}{% endif %}
-                {% if action_buttons.break_start %}{% include "components/clock_button.html" with button=action_buttons.break_start icon="fa-solid fa-mug-hot" %}{% endif %}
-                {% if action_buttons.break_end %}{% include "components/clock_button.html" with button=action_buttons.break_end icon="fa-solid fa-mug-saucer" %}{% endif %}
-                {% if action_buttons.clock_out %}{% if action_buttons.break_start %}{% include "components/clock_button.html" with button=action_buttons.clock_out icon="fa-regular fa-clock" secondary=True %}{% else %}{% include "components/clock_button.html" with button=action_buttons.clock_out icon="fa-regular fa-clock" %}{% endif %}{% endif %}
-            </div>
-
-            {% if buttons %}<p class="clock-note clock-note--logout" id="clock-auto-logout-note"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <strong>打刻後は自動でログアウトします</strong>。ログイン画面に記録した種別と時刻が表示されます。</p>{% endif %}
-            <p class="clock-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 打刻時刻はサーバーで記録されます。通信が切れたときは、もう一度押す前に、必要に応じて再ログインし「最後の記録」または「自分の勤怠」で種別と時刻を確認してください。</p>
+        <div class="clock-actions" role="group" aria-label="打刻操作">
+            {% if action_buttons.clock_in %}{% include "components/clock_button.html" with button=action_buttons.clock_in icon="fa-solid fa-right-to-bracket" %}{% endif %}
+            {% if action_buttons.break_start %}{% include "components/clock_button.html" with button=action_buttons.break_start icon="fa-solid fa-mug-saucer" %}{% endif %}
+            {% if action_buttons.break_end %}{% include "components/clock_button.html" with button=action_buttons.break_end icon="fa-solid fa-mug-saucer" %}{% endif %}
+            {% if action_buttons.clock_out %}{% if action_buttons.break_start %}{% include "components/clock_button.html" with button=action_buttons.clock_out icon="fa-solid fa-arrow-right-from-bracket" secondary=True %}{% else %}{% include "components/clock_button.html" with button=action_buttons.clock_out icon="fa-solid fa-arrow-right-from-bracket" %}{% endif %}{% endif %}
         </div>
 
-        <aside class="clock-layout__side e01-history-panel" aria-labelledby="today-records-title">
-            <h2 class="section-bar record-flow-title" id="today-records-title">今日の記録{% if session %}<small>勤務日 {{ session.work_date|date:"n月j日" }}</small>{% endif %}</h2>
+        {% if buttons %}
+        <p class="clock-note-bar" id="clock-auto-logout-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 打刻後は自動でログアウトします<span class="visually-hidden">。ログイン画面に記録した種別と時刻が表示されます</span></p>
+        {% elif session.status == "completed" %}
+        <p class="clock-note-bar"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> 本日の勤務は記録済みです。</p>
+        {% else %}
+        <p class="clock-note-bar">現在、打刻できる操作はありません。</p>
+        {% endif %}
 
-            <ol class="record-flow" aria-label="打刻の流れ">
+        {# 今日の打刻の記録 #}
+        <section class="card e01-history-panel" aria-labelledby="today-records-title">
+            <h2 class="card-title" id="today-records-title"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i>今日の記録{% if session %}<small class="muted">（勤務日 {{ session.work_date|date:"n月j日" }}）</small>{% endif %}</h2>
+            <ol class="punch-list" aria-label="打刻の流れ">
                 {% for event in clock_events %}
-                <li class="record-flow__step{% if last_event and event.pk == last_event.pk %} record-flow__step--last{% endif %}">
-                    <span class="record-flow__icon" aria-hidden="true">
-                        {% if event.kind == "clock_in" %}<i class="fa-solid fa-right-to-bracket"></i>
-                        {% elif event.kind == "break_start" %}<i class="fa-solid fa-mug-hot"></i>
-                        {% elif event.kind == "break_end" %}<i class="fa-solid fa-mug-saucer"></i>
-                        {% else %}<i class="fa-regular fa-clock"></i>{% endif %}
-                    </span>
-                    <div class="record-flow__body">
-                        <time class="record-flow__time" datetime="{{ event.recorded_at|date:'c' }}">{{ event.recorded_at|date:"H:i" }}</time>
-                        <span class="record-flow__label">{{ event.get_kind_display }}</span>
-                        {% if event.recorded_at|date:"Y-m-d" != today|date:"Y-m-d" %}<span class="small muted">{{ event.recorded_at|date:"n月j日" }}</span>{% endif %}
-                        {% if last_event and event.pk == last_event.pk %}<span class="badge badge--sm badge--solid record-flow__badge">最後の記録</span>{% endif %}
-                    </div>
+                <li class="punch-list__item{% if last_event and event.pk == last_event.pk %} punch-list__item--last{% endif %}">
+                    <time datetime="{{ event.recorded_at|date:'c' }}">{{ event.recorded_at|date:"H:i" }}</time>
+                    <span>{{ event.get_kind_display }}</span>
+                    {% if event.recorded_at|date:"Y-m-d" != today|date:"Y-m-d" %}<span class="small muted">{{ event.recorded_at|date:"n月j日" }}</span>{% endif %}
+                    {% if last_event and event.pk == last_event.pk %}<span class="badge badge--sm">最後の記録</span>{% endif %}
                 </li>
+                {% empty %}
+                <li class="punch-list__item punch-list__item--empty">記録はありません。出勤すると、ここに打刻の記録が表示されます。</li>
                 {% endfor %}
-                {% if buttons %}
-                <li class="record-flow__step record-flow__step--next">
-                    <span class="record-flow__icon" aria-hidden="true"><i class="fa-solid fa-ellipsis"></i></span>
-                    <div class="record-flow__body">
-                        <span class="record-flow__label">次の操作：{% for item in buttons %}「{{ item.label }}」{% if not forloop.last %}または{% endif %}{% endfor %}</span>
-                    </div>
-                </li>
-                {% elif not clock_events %}
-                <li class="record-flow__step record-flow__step--next">
-                    <span class="record-flow__icon" aria-hidden="true"><i class="fa-solid fa-ellipsis"></i></span>
-                    <div class="record-flow__body"><span class="record-flow__label">記録はありません</span></div>
-                </li>
-                {% endif %}
             </ol>
-
-            {% if not clock_events %}
-            <dl class="last-record last-record--compact mt-16">
-                <dt>最後の記録</dt>
-                <dd>{% if last_event %}<span>{{ last_event.recorded_at|date:"n月j日 H:i" }}</span><span>{{ last_event.get_kind_display }}</span>{% else %}<span>記録はありません</span>{% endif %}</dd>
-            </dl>
-            {% endif %}
-
-            {% if session %}
-            <p class="mt-16"><a class="chev-link" href="{% url 'attendance:daily' session.work_date.year session.work_date.month session.work_date.day %}"><span>日別詳細を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></p>
-            {% else %}
-            <p class="small muted mt-16">出勤すると、ここに打刻の流れが表示されます。</p>
-            {% endif %}
-        </aside>
-    </section>
+            {% if buttons %}<p class="small muted mt-16">次の操作：{% for item in buttons %}「{{ item.label }}」{% if not forloop.last %}または{% endif %}{% endfor %}</p>{% endif %}
+            {% if session %}<p class="mt-16"><a class="chev-link" href="{% url 'attendance:daily' session.work_date.year session.work_date.month session.work_date.day %}"><span>日別詳細を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></p>{% endif %}
+            <p class="small muted mt-16"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 打刻時刻はサーバーで記録されます。通信が切れたときは、もう一度押す前に、必要に応じて再ログインし「最後の記録」または「自分の勤怠」で種別と時刻を確認してください。</p>
+        </section>
+    </div>
 </div>
 {% endblock %}

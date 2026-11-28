@@ -37,7 +37,8 @@
   const errorList = errorBox ? errorBox.querySelector("[data-login-error-list]") : null;
   const submitButton = form.querySelector('button[type="submit"]');
   const COMMON_ERROR = "社員番号またはパスワードを確認してください。";
-  const originalLabel = submitButton ? submitButton.textContent : "";
+  // アイコンを含む元の表示（テンプレートに書いた固定の HTML）を保存し、送信後に戻す。
+  const originalLabel = submitButton ? submitButton.innerHTML : "";
 
   let submitting = false;
   // 事前確認のあと、ブラウザに保存を確認させるための通常送信を通すフラグ。
@@ -47,7 +48,11 @@
     submitting = busy;
     if (!submitButton) return;
     submitButton.disabled = busy;
-    submitButton.textContent = busy ? "ログイン中…" : originalLabel;
+    if (busy) {
+      submitButton.textContent = "ログイン中…";
+    } else {
+      submitButton.innerHTML = originalLabel;
+    }
   };
 
   const showErrors = (messages) => {

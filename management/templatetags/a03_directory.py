@@ -189,6 +189,10 @@ def a03_directory(context):
         "active_count": active_count,
         "inactive_count": inactive_count,
         "manager_count": manager_count,
+        # 業務管理者の権限管理カード：絞り込みに関係なく、有効な業務管理者の人数（技術管理用アカウントを除く）
+        "active_admin_total": Employee.objects.filter(
+            is_active=True, is_business_admin=True, is_staff=False, is_superuser=False,
+        ).count(),
         "previous_query": previous_query,
         "next_query": next_query,
     }

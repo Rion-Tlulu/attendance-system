@@ -5,82 +5,86 @@
 
 {% block content %}
 <div class="page e02-page">
-    <header class="page-head"><h1>自分の勤怠</h1></header>
+    <header class="page-head"><h1><i class="fa-regular fa-file-lines" aria-hidden="true"></i>自分の勤怠</h1></header>
 
-    <section class="card" aria-label="月次勤怠">
-        <div class="panel">
-            <form method="get" action="{% url 'attendance:monthly' %}" class="month-bar">
-                <label for="{{ form.month.id_for_label }}" class="visually-hidden">対象月</label>
-                {{ form.month }}
-                <button type="submit" class="btn btn--sm btn--outline">表示</button>
-                {% if report %}<span class="month-bar__status">月次　{% if report.is_finalized %}確定済み{% else %}未確定{% endif %}</span>{% endif %}
-            </form>
-            {% if report %}
-            <nav class="month-switch" aria-label="表示する月の切替">
-                {% if previous_month_query %}<a class="btn btn--sm btn--outline" href="{% url 'attendance:monthly' %}?month={{ previous_month_query }}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 前月</a>{% endif %}
-                {% if not is_current_month %}<a class="btn btn--sm btn--outline" href="{% url 'attendance:monthly' %}?month={{ current_month_query }}">当月</a>{% endif %}
-                {% if next_month_query %}<a class="btn btn--sm btn--outline" href="{% url 'attendance:monthly' %}?month={{ next_month_query }}">翌月 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
-            </nav>
-            {% endif %}
+    <div class="e02-top">
+        <div class="e02-top__main">
+            <div class="month-nav">
+                {% if report and previous_month_query %}<a class="btn btn--md btn--outline" href="{% url 'attendance:monthly' %}?month={{ previous_month_query }}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 前月</a>{% endif %}
+                <form method="get" action="{% url 'attendance:monthly' %}" class="month-nav__form" aria-label="表示する月">
+                    <label for="{{ form.month.id_for_label }}" class="visually-hidden">対象月</label>
+                    {{ form.month }}
+                    <button type="submit" class="btn btn--sm btn--outline">表示</button>
+                </form>
+                {% if report and next_month_query %}<a class="btn btn--md btn--outline" href="{% url 'attendance:monthly' %}?month={{ next_month_query }}">翌月 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
+                {% if report and not is_current_month %}<a class="btn btn--md btn--outline" href="{% url 'attendance:monthly' %}?month={{ current_month_query }}">当月</a>{% endif %}
+            </div>
             {% if form.month.errors or form.non_field_errors %}
             <div class="field-error" role="alert">{{ form.month.errors }}{{ form.non_field_errors }}</div>
             {% endif %}
 
             {% if report %}
-            <div class="stat-panel stat-panel--flat" aria-label="月次勤怠の集計">
-                <div><span class="stat-label">実働合計</span><span class="stat-value">{{ report.work_display }}</span></div>
-                <div><span class="stat-label">未完了</span><span class="stat-value">{{ report.incomplete_count }}<small>件</small></span></div>
-            </div>
+            <dl class="mini-stats" aria-label="{{ report.month_label }}の集計">
+                <div><dt><i class="fa-regular fa-calendar-days" aria-hidden="true"></i>勤務記録日数</dt><dd>{{ completed_work_days }}<small>日</small><span class="visually-hidden">、</span></dd></div>
+                <div><dt><i class="fa-regular fa-clock" aria-hidden="true"></i>実働時間</dt><dd>{{ report.work_display }}<span class="visually-hidden">、</span></dd></div>
+                <div><dt><i class="fa-solid fa-mug-saucer" aria-hidden="true"></i>休憩時間</dt><dd>{{ report.break_display }}</dd></div>
+            </dl>
+            <p class="state-chip{% if report.is_finalized %} state-chip--ok{% endif %}"><i class="fa-solid {% if report.is_finalized %}fa-circle-check{% else %}fa-triangle-exclamation{% endif %}" aria-hidden="true"></i>確定状態：<strong>{% if report.is_finalized %}確定済み{% else %}未確定{% endif %}</strong>{% if report.incomplete_count %}<span class="state-chip__sep" aria-hidden="true"></span>未完了 <strong>{{ report.incomplete_count }}件</strong>{% endif %}</p>
             {% endif %}
         </div>
+        <img class="e02-top__illust" src="{% static 'img/deskwork.png' %}" alt="" width="220" height="165">
+    </div>
 
-        {% if report %}
-        {% if report.pending_count %}
-        <div class="notice-box notice-box--warning" role="status">
-            <i class="fa-solid fa-file-circle-question" aria-hidden="true"></i>
-            <p>審査中の修正申請が {{ report.pending_count }}件 あります。結果は右上の「通知」で確認できます。</p>
-        </div>
-        {% endif %}
+    {% if report %}
+    {% if report.pending_count %}
+    <div class="notice-box notice-box--warning" role="status">
+        <i class="fa-solid fa-file-circle-question" aria-hidden="true"></i>
+        <p>審査中の修正申請が {{ report.pending_count }}件 あります。結果は右上の「通知」で確認できます。</p>
+    </div>
+    {% endif %}
 
-        {% f11_employee_chart as e02_chart %}
-        {% include "components/attendance_chart.html" with chart=e02_chart total_label="実働合計" total_value=report.work_display only %}
+    <section class="card" aria-labelledby="e02-records-title">
+        <header class="card-head">
+            <h2 class="card-title" id="e02-records-title"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i>日別勤怠一覧</h2>
+            <a class="btn btn--md btn--outline" href="#e02-chart" data-open-details><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> グラフを表示</a>
+        </header>
 
         <div id="employee-month-records" aria-label="日別の勤務記録">
-            <div class="table-wrap desktop-only e02-desktop-table" role="region" aria-label="日別勤務記録の一覧表" tabindex="0">
-                <table class="data-table data-table--center">
+            <div class="table-wrap table-wrap--fit fit-e02 desktop-only e02-desktop-table" role="region" aria-label="日別勤務記録の一覧表" tabindex="0">
+                <table class="data-table data-table--center data-table--dark">
                     <caption class="visually-hidden">{{ report.month|date:"Y年n月" }}の日別の勤務記録</caption>
                     <thead>
                         <tr>
-                            <th scope="col">勤務日</th>
+                            <th scope="col">日付</th>
                             <th scope="col">出勤</th>
                             <th scope="col">退勤</th>
                             <th scope="col">休憩</th>
                             <th scope="col">実働</th>
-                            <th scope="col">記録・申請</th>
+                            <th scope="col">記録状態</th>
+                            <th scope="col">申請状態</th>
+                            <th scope="col">確定状態</th>
+                            <th scope="col">詳細</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for row in rows %}
                         <tr id="day-{{ row.day|date:'Y-m-d' }}" data-day-anchor="{{ row.day|date:'Y-m-d' }}">
-                            <th scope="row">
-                                <a class="date-link" href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}" aria-label="{{ row.day_label }}の日別詳細"><span>{{ row.day|date:"n/j" }}</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
-                            </th>
+                            <th scope="row" class="day-cell{% if row.day|date:'w' == '0' %} day-cell--sun{% elif row.day|date:'w' == '6' %} day-cell--sat{% endif %}">{{ row.day|date:"m/d" }}（{{ row.day|date:"D" }}）</th>
                             {% if row.record_key == "no_record" or row.record_key == "out_of_employment" %}
-                            <td colspan="4">{{ row.record_label }}</td>
+                            <td>{{ row.record_label }}</td><td>{{ row.record_label }}</td><td>—</td><td>—</td>
                             {% else %}
                             <td>{{ row.clock_in }}</td>
                             <td>{{ row.clock_out }}</td>
                             <td>{{ row.break_display }}</td>
                             <td>{{ row.work_display }}</td>
                             {% endif %}
-                            <td>
-                                {% if row.record_key == "incomplete" %}<span class="badge badge--sm badge--danger">未完了</span>{% endif %}
-                                {% if row.has_pending %}<span class="badge badge--sm badge--yellow">審査中</span>{% elif row.correction_key != "none" %}<span class="badge badge--sm badge--gray">{{ row.correction_label }}</span>{% endif %}
-                                {% if row.record_key != "incomplete" and row.correction_key == "none" %}<span class="muted">—</span>{% endif %}
-                            </td>
+                            <td>{% if row.record_key == "incomplete" %}<span class="status-mark status-mark--stop"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>未完了</span>{% elif row.record_key == "recorded" %}<span class="status-mark status-mark--ok"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>完了</span>{% else %}未記録{% endif %}</td>
+                            <td>{% if row.has_pending %}<span class="badge badge--sm badge--yellow"><i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>申請中</span>{% elif row.correction_key != "none" %}{{ row.correction_label }}{% else %}申請なし{% endif %}</td>
+                            <td>{% if report.is_finalized %}確定済み{% else %}未確定{% endif %}</td>
+                            <td><a class="table-link" href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}" aria-label="{{ row.day_label }}の日別詳細">詳細</a></td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="6" class="empty-cell">表示できる記録がありません。</td></tr>
+                        <tr><td colspan="9" class="empty-cell">表示できる記録がありません。</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -89,7 +93,7 @@
             <div class="mobile-cards e02-mobile-list">
                 {% for row in rows %}
                 <article class="record-card" data-day-anchor="{{ row.day|date:'Y-m-d' }}">
-                    <h3 class="record-card__head"><a href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}" aria-label="{{ row.day_label }}の日別詳細">{{ row.day|date:"n/j" }} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></h3>
+                    <h3 class="record-card__head"><a href="{% url 'attendance:daily' row.day.year row.day.month row.day.day %}" aria-label="{{ row.day_label }}の日別詳細">{{ row.day|date:"n/j" }}（{{ row.day|date:"D" }}） <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></h3>
                     <dl class="record-card__grid">
                         {% if row.record_key == "no_record" or row.record_key == "out_of_employment" %}
                         <div><dt>記録</dt><dd>{{ row.record_label }}</dd></div>
@@ -108,13 +112,20 @@
                 <p>対象の勤務記録がありません。</p>
                 {% endfor %}
             </div>
-
-            <p class="small muted mt-16">{{ report.month_label }}の1日から月末までを表示しています。記録がない日を欠勤とは判定しません。「在籍対象外」は入社日前・退社日後の日です。月合計は秒単位で合算してから表示するため、日別表示の合計と差が出る場合があります。</p>
         </div>
-        {% else %}
-        <p role="status">対象月の勤怠を表示できません。月の指定を確認してください。</p>
-        {% endif %}
+        <p class="note-bar"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 1日から月末まで表示（全{{ rows|length }}日）。記録がない日を欠勤とは判定しません。「在籍対象外」は入社日前・退社日後の日です。月合計は秒単位で合算してから表示するため、日別表示の合計と差が出る場合があります。</p>
     </section>
+
+    <details class="card link-details" id="e02-chart">
+        <summary class="chev-link"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i> <span>日別実働グラフ</span> <i class="fa-solid fa-chevron-right link-details__chevron" aria-hidden="true"></i></summary>
+        <div class="mt-16">
+            {% f11_employee_chart as e02_chart %}
+            {% include "components/attendance_chart.html" with chart=e02_chart total_label="実働合計" total_value=report.work_display only %}
+        </div>
+    </details>
+    {% else %}
+    <p role="status">対象月の勤怠を表示できません。月の指定を確認してください。</p>
+    {% endif %}
 </div>
 <script src="{% static 'vendor/chartjs/chart.umd.min.js' %}" defer></script>
 {% endblock %}

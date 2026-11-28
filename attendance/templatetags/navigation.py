@@ -5,45 +5,45 @@ from django.urls import reverse
 
 register = template.Library()
 
-# (グループ見出し, アイコン, [(リンク名, URL名, 現在地とみなすビュー名の集合)])
+# (グループ見出し, アイコン, [(リンク名, URL名, 現在地とみなすビュー名の集合, アイコン)])
 MANAGEMENT_MENU = [
-    ("勤怠管理", "fa-regular fa-calendar", [
-        ("勤怠一覧", "management:attendance_list", {"management:attendance_list", "management:home"}),
-        ("申請一覧", "management:corrections", {"management:corrections", "management:correction_detail"}),
+    ("勤怠管理", "fa-regular fa-calendar-days", [
+        ("勤怠一覧", "management:attendance_list", {"management:attendance_list", "management:home"}, "fa-regular fa-file-lines"),
+        ("申請一覧", "management:corrections", {"management:corrections", "management:correction_detail"}, "fa-regular fa-file-lines"),
     ]),
     ("月次管理", "fa-solid fa-chart-simple", [
         ("月次詳細と出力", "management:attendance_list", {
             "management:employee_month", "management:bulk_export",
             "management:batch_detail", "management:proxy_correction",
-        }),
+        }, "fa-regular fa-file-lines"),
     ]),
-    ("社員・権限管理", "fa-regular fa-user", [
+    ("社員・権限管理", "fa-solid fa-users", [
         ("社員管理", "management:employees", {
             "management:employees", "management:employee_create", "management:employee_edit",
             "management:employment_edit", "management:employee_password_reset",
             "management:employee_status",
-        }),
+        }, "fa-regular fa-user"),
         ("部署登録", "management:department_list", {
             "management:department_list", "management:department_create",
             "management:department_edit", "management:department_registration_result",
-        }),
-        ("業務管理者の権限管理", "management:role_list", {"management:role_list", "management:employee_role"}),
+        }, "fa-solid fa-layer-group"),
+        ("業務管理者の権限管理", "management:role_list", {"management:role_list", "management:employee_role"}, "fa-solid fa-shield-halved"),
     ]),
-    ("運用メニュー", "fa-solid fa-gear", [
-        ("操作履歴", "management:audit_history", {"management:audit_history", "management:audit_detail"}),
-        ("アカウントと使い方", "accounts:overview", set()),
+    ("運用メニュー", "fa-solid fa-clock-rotate-left", [
+        ("操作履歴", "management:audit_history", {"management:audit_history", "management:audit_detail"}, "fa-regular fa-file-lines"),
+        ("アカウントと使い方", "accounts:overview", set(), "fa-regular fa-circle-question"),
     ]),
 ]
 
 EMPLOYEE_MENU = [
     ("打刻メニュー", "fa-regular fa-clock", [
-        ("打刻ホーム", "attendance:home", {"attendance:home"}),
+        ("打刻ホーム", "attendance:home", {"attendance:home"}, "fa-solid fa-house"),
     ]),
-    ("勤怠メニュー", "fa-regular fa-calendar", [
-        ("自分の勤怠", "attendance:monthly", {"attendance:monthly", "attendance:daily", "corrections:*"}),
+    ("勤怠メニュー", "fa-regular fa-calendar-days", [
+        ("自分の勤怠", "attendance:monthly", {"attendance:monthly", "attendance:daily", "corrections:*"}, "fa-regular fa-file-lines"),
     ]),
-    ("アカウントメニュー", "fa-regular fa-user", [
-        ("アカウントと使い方", "accounts:overview", {"accounts:*"}),
+    ("アカウントメニュー", "fa-solid fa-gear", [
+        ("アカウントと使い方", "accounts:overview", {"accounts:*"}, "fa-regular fa-circle-question"),
     ]),
 ]
 
@@ -63,9 +63,10 @@ def side_menu(context):
     groups = []
     for index, (label, icon, links) in enumerate(MANAGEMENT_MENU if is_management else EMPLOYEE_MENU):
         items = []
-        for link_label, url_name, patterns in links:
+        for link_label, url_name, patterns, link_icon in links:
             items.append({
                 "label": link_label,
+                "icon": link_icon,
                 "url": reverse(url_name),
                 "current": _matches(view_name, namespace, patterns),
             })
@@ -74,9 +75,11 @@ def side_menu(context):
             "label": label,
             "icon": icon,
             "items": items,
-            "open": any(item["current"] for item in items),
+            # デザインに合わせ、中項目は常に開いて表示する（現在地は side-link--current で示す）。
+            "open": True,
         })
     return {
         "title": "管理者メニュー" if is_management else "社員メニュー",
+        "icon": "fa-solid fa-users" if is_management else "fa-solid fa-user",
         "groups": groups,
     }

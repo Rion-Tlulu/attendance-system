@@ -7,98 +7,131 @@
 {% a03_directory as a03 %}
 {% if a03.allowed %}
 <div class="page">
-    <header class="page-head"><h1>社員管理</h1></header>
+    <header class="page-head"><h1><i class="fa-solid fa-users" aria-hidden="true"></i>社員・権限管理</h1></header>
 
-    <section class="card search-card" aria-label="社員の検索">
-        <a class="btn btn--lg btn--block" href="{% url 'management:employee_create' %}"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> 社員登録</a>
-        <form method="get" action="{% url 'management:employees' %}" class="mt-16" role="search" aria-label="社員を検索">
-            <div class="field">
-                <label for="a03-q">社員名・社員番号</label>
-                <input id="a03-q" name="q" type="search" value="{{ a03.filters.q }}" maxlength="100" autocomplete="off">
+    <nav class="page-tabs" aria-label="社員・権限管理の画面">
+        <a class="page-tabs__item page-tabs__item--current" href="{% url 'management:employees' %}" aria-current="page"><i class="fa-solid fa-user" aria-hidden="true"></i>社員管理</a>
+        <a class="page-tabs__item" href="{% url 'management:department_list' %}"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>部署登録</a>
+        <a class="page-tabs__item" href="{% url 'management:role_list' %}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>業務管理者の権限管理</a>
+    </nav>
+
+    <div class="directory-layout">
+        <section class="card" aria-labelledby="a03-list-title">
+            <h2 class="card-title" id="a03-list-title"><i class="fa-solid fa-user" aria-hidden="true"></i>社員管理<span class="visually-hidden">（社員一覧、該当 {{ a03.total_count }} 人）</span></h2>
+
+            <form method="get" action="{% url 'management:employees' %}" class="filter-panel-box" role="search" aria-label="社員を検索">
+                <div class="filter-bar__row">
+                    <div class="filter-bar__field">
+                        <label for="a03-department">部署</label>
+                        <select id="a03-department" name="department">
+                            <option value="">すべての部署</option>
+                            {% for department in a03.departments %}<option value="{{ department }}" {% if a03.filters.department == department %}selected{% endif %}>{{ department }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="filter-bar__field">
+                        <label for="a03-status">利用状態</label>
+                        <select id="a03-status" name="status">
+                            <option value="all" {% if a03.filters.status == "all" %}selected{% endif %}>すべて</option>
+                            <option value="active" {% if a03.filters.status == "active" %}selected{% endif %}>利用中</option>
+                            <option value="inactive" {% if a03.filters.status == "inactive" %}selected{% endif %}>停止中</option>
+                        </select>
+                    </div>
+                    <div class="filter-bar__field">
+                        <label for="a03-role">権限</label>
+                        <select id="a03-role" name="role">
+                            <option value="all" {% if a03.filters.role == "all" %}selected{% endif %}>すべて</option>
+                            <option value="employee" {% if a03.filters.role == "employee" %}selected{% endif %}>一般社員</option>
+                            <option value="business_admin" {% if a03.filters.role == "business_admin" %}selected{% endif %}>業務管理者</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="filter-bar__row">
+                    <div class="filter-bar__field filter-bar__field--grow">
+                        <label for="a03-q" class="visually-hidden">社員名・社員番号</label>
+                        <span class="input-icon"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                            <input id="a03-q" name="q" type="search" value="{{ a03.filters.q }}" maxlength="100" autocomplete="off" placeholder="氏名・社員番号で検索"></span>
+                    </div>
+                    <button type="submit" class="btn btn--md"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 検索する</button>
+                    <a href="{% url 'management:employees' %}" class="btn btn--md btn--outline"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> 条件をクリア</a>
+                </div>
+            </form>
+
+            <div class="table-wrap table-wrap--fit fit-a03 desktop-only" role="region" aria-label="社員情報の一覧表" tabindex="0">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">社員番号</th>
+                            <th scope="col">氏名</th>
+                            <th scope="col">部署</th>
+                            <th scope="col">利用状態</th>
+                            <th scope="col">権限</th>
+                            <th scope="col">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in a03.rows %}
+                        <tr>
+                            <td>{{ row.employee.employee_number }}</td>
+                            <th scope="row">{{ row.employee.display_name|default:"氏名未設定" }}</th>
+                            <td>{{ row.department }}</td>
+                            <td>{% if row.is_active %}<span class="badge badge--sm"><i class="fa-solid fa-circle-check" aria-hidden="true"></i>利用中</span>{% else %}<span class="badge badge--sm badge--danger"><i class="fa-solid fa-circle-pause" aria-hidden="true"></i>停止中</span>{% endif %}</td>
+                            <td>{% if row.is_manager %}業務管理者{% else %}一般社員{% endif %}</td>
+                            <td><a href="{{ row.edit_url }}" class="table-link" aria-label="{{ row.employee.display_name }}（{{ row.employee.employee_number }}）の詳細・編集">詳細・編集</a></td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="empty-cell">検索条件に一致する社員がいません。</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
             </div>
-            <div class="form-grid-2">
-                <div class="field">
-                    <label for="a03-department">部署</label>
-                    <select id="a03-department" name="department">
-                        <option value="">すべて</option>
-                        {% for department in a03.departments %}<option value="{{ department }}" {% if a03.filters.department == department %}selected{% endif %}>{{ department }}</option>{% endfor %}
-                    </select>
-                </div>
-                <div class="field">
-                    <label for="a03-status">利用状態</label>
-                    <select id="a03-status" name="status">
-                        <option value="all" {% if a03.filters.status == "all" %}selected{% endif %}>すべて</option>
-                        <option value="active" {% if a03.filters.status == "active" %}selected{% endif %}>利用中</option>
-                        <option value="inactive" {% if a03.filters.status == "inactive" %}selected{% endif %}>停止中</option>
-                    </select>
-                </div>
+
+            <div class="mobile-cards">
+                {% for row in a03.rows %}
+                <article class="record-card person-card">
+                    <dl class="plain-dl">
+                        <dt>社員名</dt><dd>{{ row.employee.display_name|default:"氏名未設定" }}</dd>
+                        <dt>社員番号</dt><dd>{{ row.employee.employee_number }}</dd>
+                        <dt>部署</dt><dd>{{ row.department }}</dd>
+                        <dt>利用状態</dt><dd>{% if row.is_active %}利用中{% else %}停止中{% endif %}</dd>
+                        <dt>権限</dt><dd>{% if row.is_manager %}業務管理者{% else %}一般社員{% endif %}</dd>
+                    </dl>
+                    <a href="{{ row.edit_url }}" class="btn btn--sm btn--outline" aria-label="{{ row.employee.display_name }}（{{ row.employee.employee_number }}）の詳細">詳細</a>
+                </article>
+                {% empty %}
+                <p class="muted">検索条件に一致する社員がいません。</p>
+                {% endfor %}
             </div>
-            <details class="link-details">
-                <summary class="chev-link"><span>その他の条件</span> <i class="fa-solid fa-chevron-right link-details__chevron" aria-hidden="true"></i></summary>
-                <div class="field mt-16">
-                    <label for="a03-role">業務権限</label>
-                    <select id="a03-role" name="role">
-                        <option value="all" {% if a03.filters.role == "all" %}selected{% endif %}>すべて</option>
-                        <option value="employee" {% if a03.filters.role == "employee" %}selected{% endif %}>一般社員</option>
-                        <option value="business_admin" {% if a03.filters.role == "business_admin" %}selected{% endif %}>業務管理者</option>
-                    </select>
-                </div>
-            </details>
-            <button type="submit" class="btn btn--md btn--cream btn--block mt-16"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 検索</button>
-        </form>
-    </section>
 
-    <section class="card" aria-labelledby="a03-list-title">
-        <h2 class="visually-hidden" id="a03-list-title">社員一覧（該当 {{ a03.total_count }} 人）</h2>
-        <div class="table-wrap desktop-only" role="region" aria-label="社員情報の一覧表" tabindex="0">
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th scope="col">社員名</th>
-                        <th scope="col">社員番号</th>
-                        <th scope="col">部署</th>
-                        <th scope="col">利用状態</th>
-                        <th scope="col"><span class="visually-hidden">操作</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in a03.rows %}
-                    <tr>
-                        <th scope="row">{{ row.employee.display_name|default:"氏名未設定" }}{% if row.is_manager %}<span class="cell-sub">管理者権限あり</span>{% endif %}</th>
-                        <td>{{ row.employee.employee_number }}</td>
-                        <td>{{ row.department }}</td>
-                        <td>{% if row.is_active %}利用中{% else %}停止中{% endif %}</td>
-                        <td><a href="{{ row.edit_url }}" class="btn btn--sm btn--outline" aria-label="{{ row.employee.display_name }}（{{ row.employee.employee_number }}）の詳細">詳細</a></td>
-                    </tr>
-                    {% empty %}
-                    <tr><td colspan="5" class="empty-cell">検索条件に一致する社員がいません。</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+            <nav class="pagination" aria-label="社員一覧のページ切替">
+                {% if a03.page_obj.has_previous %}<a href="?{{ a03.previous_query }}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 前へ</a>{% endif %}
+                <span aria-current="page">{{ a03.page_obj.number }} / {{ a03.page_obj.paginator.num_pages }}（該当 {{ a03.total_count }} 人）</span>
+                {% if a03.page_obj.has_next %}<a href="?{{ a03.next_query }}">次へ <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
+            </nav>
+        </section>
 
-        <div class="mobile-cards">
-            {% for row in a03.rows %}
-            <article class="record-card person-card">
-                <dl class="plain-dl">
-                    <dt>社員名</dt><dd>{{ row.employee.display_name|default:"氏名未設定" }}</dd>
-                    <dt>社員番号</dt><dd>{{ row.employee.employee_number }}</dd>
-                    <dt>部署</dt><dd>{{ row.department }}</dd>
-                    <dt>利用状態</dt><dd>{% if row.is_active %}利用中{% else %}停止中{% endif %}</dd>
-                </dl>
-                <a href="{{ row.edit_url }}" class="btn btn--sm btn--outline" aria-label="{{ row.employee.display_name }}（{{ row.employee.employee_number }}）の詳細">詳細</a>
-            </article>
-            {% empty %}
-            <p class="muted">検索条件に一致する社員がいません。</p>
-            {% endfor %}
-        </div>
+        <aside class="card register-card" aria-labelledby="a03-register-title">
+            <h2 class="card-title" id="a03-register-title"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>社員登録</h2>
+            <ul class="register-card__steps">
+                <li><i class="fa-solid fa-layer-group" aria-hidden="true"></i>部署を選ぶと、社員番号を自動で採番します。</li>
+                <li><i class="fa-regular fa-calendar-days" aria-hidden="true"></i>入社日を入力します（必須）。</li>
+                <li><i class="fa-solid fa-key" aria-hidden="true"></i>初期パスワードは登録時に自動生成されます。</li>
+            </ul>
+            <a class="btn btn--lg btn--block" href="{% url 'management:employee_create' %}"><i class="fa-solid fa-user-plus" aria-hidden="true"></i> 社員登録</a>
+        </aside>
+    </div>
 
-        <nav class="pagination" aria-label="社員一覧のページ切替">
-            {% if a03.page_obj.has_previous %}<a href="?{{ a03.previous_query }}"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i> 前へ</a>{% endif %}
-            <span aria-current="page">{{ a03.page_obj.number }} / {{ a03.page_obj.paginator.num_pages }}（該当 {{ a03.total_count }} 人）</span>
-            {% if a03.page_obj.has_next %}<a href="?{{ a03.next_query }}">次へ <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>{% endif %}
-        </nav>
-    </section>
+    <div class="link-cards">
+        <a class="link-card" href="{% url 'management:department_list' %}">
+            <i class="fa-solid fa-layer-group link-card__icon" aria-hidden="true"></i>
+            <span class="link-card__body"><strong>部署登録</strong><span>部署名と採番用コードを登録</span></span>
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </a>
+        <a class="link-card" href="{% url 'management:role_list' %}">
+            <i class="fa-solid fa-shield-halved link-card__icon" aria-hidden="true"></i>
+            <span class="link-card__body"><strong>業務管理者の権限管理</strong><span>有効な管理者 {{ a03.active_admin_total }}人　｜　権限の付与・取消</span></span>
+            <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+        </a>
+    </div>
 </div>
 {% else %}
 <div class="notice-box notice-box--error" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><p>この画面を表示する権限がありません。</p></div>

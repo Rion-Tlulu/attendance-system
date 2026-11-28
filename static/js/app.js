@@ -173,7 +173,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (Number.isFinite(initialTime)) {
       const startedAt = performance.now();
       const formatter = new Intl.DateTimeFormat("ja-JP", {
-        timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+        timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
       });
       const update = () => { element.textContent = formatter.format(new Date(initialTime + performance.now() - startedAt)); };
       update();
@@ -502,4 +502,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   target.scrollIntoView({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
   if (link) link.focus({ preventScroll: true });
+});
+
+/* ==============================================
+   「グラフを表示」などのリンク：指定した折りたたみ（details）を開いて移動する
+   <a href="#id" data-open-details>（JavaScript が使えない場合はページ内リンクとして動く）
+============================================== */
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("a[data-open-details]");
+  if (!link) return;
+  const target = document.getElementById(link.getAttribute("href").slice(1));
+  if (!target) return;
+  const details = target.matches("details") ? target : target.closest("details");
+  if (details) details.open = true;
 });

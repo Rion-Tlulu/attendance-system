@@ -87,7 +87,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const meta = element("div", "notice-card__meta");
     meta.append(element("span", "", item.created_at));
     const badges = element("span", "notice-card__badges");
-    badges.append(element("span", `badge badge--sm${item.read ? " badge--gray" : ""}`, item.read ? "既読" : "未読"));
+    badges.append(element("span", `badge badge--sm${item.read ? " badge--gray" : " badge--unread"}`, item.read ? "既読" : "未読"));
     if (item.workflow_key === "action" || item.workflow_key === "done") {
       badges.append(element("span", `workflow-tag workflow-tag--${item.workflow_key}`, item.workflow_label));
     } else if (item.workflow_label) {
