@@ -238,4 +238,5 @@ AXES_USERNAME_CALLABLE = "accounts.login_identifiers.axes_username"
 AXES_SENSITIVE_PARAMETERS = ["username"]
 
 # U07：ロック中は日本語の共通案内を表示する（既定の英文テキストを使わない）。
-AXES_LOCKOUT_TEMPLATE = "accounts/lockout.html"
+# ログイン画面の事前確認（login.js）には同じ案内を JSON で返す（accounts/lockout.py）。
+AXES_LOCKOUT_CALLABLE = "accounts.lockout.lockout_response"

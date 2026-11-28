@@ -1,4 +1,4 @@
-"""静的ファイル（CSS）の取り決めのテスト。
+"""静的ファイル（CSS）とテンプレートの取り決めのテスト。
 
 - スタイルシートは static/css/app.css の1ファイル（旧 theme.css・refresh.css を統合）。
 - CSS では !important を使わない。優先させる指定は詳細度と記述順で調整する（app.css 冒頭の説明）。
@@ -38,6 +38,17 @@ class StaticCssRulesTests(SimpleTestCase):
                                    template.read_text(encoding="utf-8")):
                 with self.subTest(template=str(template.relative_to(TEMPLATES_DIR)), css=path):
                     self.assertTrue((Path(settings.BASE_DIR) / "static" / path).is_file())
+
+    def test_template_comments_close_on_the_same_line(self):
+        """{# #} は1行用のコメント。複数行にすると、中の文が画面にそのまま表示される。
+
+        複数行のコメントは {% comment %}〜{% endcomment %} を使うか、1行ずつ {# #} で書く。
+        """
+        for template in TEMPLATES_DIR.rglob("*.html"):
+            for number, line in enumerate(template.read_text(encoding="utf-8").splitlines(), start=1):
+                if "{#" in line:
+                    with self.subTest(template=str(template.relative_to(TEMPLATES_DIR)), line=number):
+                        self.assertIn("#}", line[line.index("{#"):])
 
     def test_motion_is_declared_only_for_users_without_reduced_motion_preference(self):
         css = _without_comments((CSS_DIR / "app.css").read_text(encoding="utf-8"))

@@ -9,8 +9,8 @@
     <div class="notice-box notice-box--error" role="alert">
         <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
         <div>
-            <p>ログインの失敗が続いたため、しばらくログインを受け付けません。10分ほど待ってから、もう一度お試しください。</p>
-            <p>急ぐ場合や心当たりがない場合は、社内問い合わせ窓口へ連絡してください。</p>
+            {# 文言は accounts/lockout.py の lockout_messages()（ログイン画面の事前確認と共通） #}
+            {% for message in lockout_messages %}<p>{{ message }}</p>{% endfor %}
         </div>
     </div>
     <p class="auth-links"><a class="text-link" href="{% url 'accounts:login' %}">ログイン画面へ戻る</a></p>

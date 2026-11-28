@@ -41,11 +41,13 @@ class EmployeeLoginView(LoginView):
     CREDENTIAL_STORE_HEADER = "X-Login-Mode"
     CREDENTIAL_STORE_VALUE = "preflight"
 
+    @classmethod
+    def is_preflight(cls, request):
+        """login.js からの事前確認か（ロック時の応答 accounts/lockout.py でも使う）。"""
+        return request.headers.get(cls.CREDENTIAL_STORE_HEADER) == cls.CREDENTIAL_STORE_VALUE
+
     def _credential_store_mode(self):
-        return (
-            self.request.headers.get(self.CREDENTIAL_STORE_HEADER)
-            == self.CREDENTIAL_STORE_VALUE
-        )
+        return self.is_preflight(self.request)
 
     def form_invalid(self, form):
         if self._credential_store_mode():

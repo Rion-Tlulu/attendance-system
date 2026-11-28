@@ -10,6 +10,12 @@ Chromium・WebKit（Safari と同じエンジン）・Firefox と、iPhone・And
   スマートフォン幅のメニュー（Esc で閉じて起点へ戻る）、キーボードでのログアウト
 - 読み上げ名（アクセシビリティツリー）：スクリーンリーダーに渡る名前・状態
   （通知ボタン「通知 未読 n 件」と開閉状態、メニュー、ログアウト、打刻ボタン、見出し・ランドマーク）
+- ログイン画面の「ログイン情報を保存する」：チェック状態の記録・復元・削除、認証失敗・通信不可で
+  記録しないこと、自動ログインしないこと、ブラウザーの保存領域に認証情報がないこと、
+  JavaScript が無効でもログインできること（パスワードマネージャーの保存・自動入力そのものは手動で確認する）
+- Credential Management API（Chromium だけ）：保存の依頼がログイン成功後だけであること、
+  チェックがオンのときだけ取得すること、空の欄だけに入力し自動ログインしないこと
+  （store()・get() を記録用の代わりに差し替えて確認する）
 
 これは自動検査であり、実機の Safari やスクリーンリーダー（NVDA・VoiceOver）で聞いて確かめる確認や
 目視確認の代わりにはならない。
@@ -92,7 +98,7 @@ def main():
         sys.exit("CHECK_EMPLOYEE_NUMBER・CHECK_ADMIN_NUMBER・CHECK_PASSWORD を設定してください。")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     results = {"run": RUN_LABEL, "overflow": [], "logout_hidden": [], "axe": {}, "keyboard": [],
-               "accessible_names": [], "errors": []}
+               "accessible_names": [], "login_remember": [], "errors": []}
     axe = Axe()
 
     with sync_playwright() as playwright:
@@ -114,6 +120,9 @@ def main():
         for width in widths:
             check_page(page, axe, results, "anonymous", "C01_login", "/accounts/login/", width)
 
+        check_login_remember(browser, context_options, results)
+        check_credential_api(browser, context_options, results)
+
         login(page, EMPLOYEE_NUMBER)
         for name, path in EMPLOYEE_PAGES.items():
             for width in widths:
@@ -134,7 +143,7 @@ def main():
         json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8",
     )
     problems = results["overflow"] + results["logout_hidden"] + list(results["axe"]) + results["errors"]
-    problems += [item for item in results["accessible_names"] if item.startswith("NG")]
+    problems += [item for item in results["accessible_names"] + results["login_remember"] if item.startswith("NG")]
     print(json.dumps(results, ensure_ascii=False, indent=1))
     print("問題なし" if not problems else f"問題 {len(problems)} 件（{OUTPUT_DIR / 'results.json'}）")
     sys.exit(1 if problems else 0)
@@ -223,6 +232,196 @@ def check_keyboard(page, results):
     page.keyboard.press("Enter")
     page.wait_for_url("**/accounts/login/**", timeout=10000)
     results["keyboard"].append("キーボードでログアウトできる: True")
+
+
+REMEMBER_PREFERENCE_KEY = "attendance.login.remember"  # static/js/login.js と同じ名前
+UNREGISTERED_NUMBER = "0"  # 存在しない社員番号（失敗の確認用。実在の社員の失敗回数を増やさない）
+
+
+def check_login_remember(browser, context_options, results):
+    """「ログイン情報を保存する」のチェック状態の記録（login.js）を確認する（11・15章）。
+
+    パスワードマネージャーによる保存の確認・自動入力そのものは、自動テスト用のブラウザーに
+    搭載されていないため、ここでは確認できない（実際のブラウザーで手動確認する）。
+    """
+
+    def expect(ok, label):
+        results["login_remember"].append(f"{'OK' if ok else 'NG'} {label}")
+
+    login_url = BASE_URL + "/accounts/login/"
+    checkbox = "#id_remember_login"
+    context = browser.new_context(**context_options)
+    page = context.new_page()
+
+    def stored():
+        return page.evaluate(f"() => window.localStorage.getItem({REMEMBER_PREFERENCE_KEY!r})")
+
+    def submit(number, password, remember):
+        page.fill("#id_username", number)
+        page.fill("#id_password", password)
+        page.set_checked(checkbox, remember)
+        page.click("button.auth-submit")
+
+    def logout():
+        page.click(".topbar-logout__button")
+        page.wait_for_url("**/accounts/login/**", timeout=10000)
+
+    page.goto(login_url)
+    expect(not page.is_checked(checkbox) and stored() is None, "初回の表示ではチェックがオフで、記録もない")
+
+    submit(UNREGISTERED_NUMBER, "wrong-password", True)
+    page.wait_for_selector("#login-form-errors:not([hidden])")
+    expect("/accounts/login/" in page.url and stored() is None and page.input_value("#id_password") == "",
+           "認証に失敗したときはチェック状態を記録せず、パスワードを再表示しない")
+
+    # 通信できない場合は、認証の失敗とは別の案内を出す（記録もしない）。
+    page.route("**/accounts/login/", lambda route: route.abort() if route.request.method == "POST" else route.fallback())
+    submit(EMPLOYEE_NUMBER, PASSWORD, True)
+    page.wait_for_function(
+        "() => document.querySelector('[data-login-error-list]').textContent.includes('通信できませんでした')"
+    )
+    expect(stored() is None, "通信できないときは通信の案内を表示し、チェック状態を記録しない")
+    page.unroute("**/accounts/login/")
+
+    submit(EMPLOYEE_NUMBER, PASSWORD, True)
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    expect(stored() == "on", "チェックありでログインに成功すると、チェック状態（オン）を記録する")
+    storages = page.evaluate("() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)])")
+    cookies = page.evaluate("() => document.cookie")
+    expect(PASSWORD not in storages + cookies and EMPLOYEE_NUMBER not in storages,
+           "localStorage・sessionStorage・Cookie に社員番号とパスワードを保存しない")
+
+    logout()
+    page.wait_for_timeout(500)
+    expect(page.is_checked(checkbox), "次回の表示では、チェックが入った状態に戻る")
+    expect("/accounts/login/" in page.url and page.input_value("#id_password") == "",
+           "自動ログインせず、アプリはパスワード欄に入力しない")
+
+    submit(EMPLOYEE_NUMBER, PASSWORD, False)
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    expect(stored() is None, "チェックなしでログインに成功すると、以前の記録を削除する")
+    logout()
+    expect(not page.is_checked(checkbox), "次回の表示では、チェックなしに戻る")
+    context.close()
+
+    # JavaScript が無効でも、フォームの通常送信でログインできる。
+    context = browser.new_context(**context_options, java_script_enabled=False)
+    page = context.new_page()
+    page.goto(login_url)
+    page.fill("#id_username", EMPLOYEE_NUMBER)
+    page.fill("#id_password", PASSWORD)
+    page.click("button.auth-submit")
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    expect(True, "JavaScript が無効でも通常の送信でログインできる")
+    context.close()
+
+
+def check_credential_api(browser, context_options, results):
+    """Credential Management API を使う流れ（login.js）を確認する。対応ブラウザー（Chromium）だけ。
+
+    自動テスト用のブラウザーにはパスワードマネージャーがないため、navigator.credentials の
+    store()・get() を記録用の代わりに差し替え、呼ばれる条件と入力欄への反映を確認する。
+    """
+
+    def expect(ok, label):
+        results["login_remember"].append(f"{'OK' if ok else 'NG'} [API] {label}")
+
+    login_url = BASE_URL + "/accounts/login/"
+    checkbox = "#id_remember_login"
+
+    def open_context(get_result):
+        """get_result：none（保存なし）・saved（保存あり）・slow（保存あり・取得に時間がかかる）"""
+        calls = []
+        context = browser.new_context(**context_options)
+        context.expose_function("__recordCredentialCall", lambda *args: calls.append(list(args)))
+        saved = json.dumps({"type": "password", "id": EMPLOYEE_NUMBER, "password": PASSWORD})
+        context.add_init_script(f"""
+            if ("PasswordCredential" in window && navigator.credentials) {{
+              navigator.credentials.store = async (credential) => {{
+                window.__recordCredentialCall("store", credential.id, Boolean(credential.password));
+              }};
+              navigator.credentials.get = async (options) => {{
+                window.__recordCredentialCall("get", options && options.mediation);
+                if ({json.dumps(get_result)} === "none") return null;
+                await new Promise((resolve) => setTimeout(resolve, {json.dumps(get_result)} === "slow" ? 1500 : 0));
+                return {saved};
+              }};
+            }}
+        """)
+        return context, context.new_page(), calls
+
+    def submit(page, number, password, remember):
+        page.fill("#id_username", number)
+        page.fill("#id_password", password)
+        page.set_checked(checkbox, remember)
+        page.click("button.auth-submit")
+
+    def logout(page):
+        page.click(".topbar-logout__button")
+        page.wait_for_url("**/accounts/login/**", timeout=10000)
+
+    context, page, calls = open_context("none")
+    page.goto(login_url)
+    if not page.evaluate("() => window.isSecureContext && 'PasswordCredential' in window"):
+        results["login_remember"].append("（このブラウザーは Credential Management API に対応していないため、[API] の確認は省略）")
+        context.close()
+        return
+    expect(not calls, "初回の表示（チェックオフ）では保存済みの情報を取得しない")
+
+    submit(page, UNREGISTERED_NUMBER, "wrong-password", True)
+    page.wait_for_selector("#login-form-errors:not([hidden])")
+    expect(not [c for c in calls if c[0] == "store"], "認証に失敗したときは保存を依頼しない")
+
+    submit(page, EMPLOYEE_NUMBER, PASSWORD, True)
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    stores = [c for c in calls if c[0] == "store"]
+    expect(stores == [["store", EMPLOYEE_NUMBER, True]], "チェックありでログインに成功したときだけ、保存を1回依頼する")
+
+    logout(page)
+    page.wait_for_timeout(500)
+    expect(["get", "silent"] in calls, "次回の表示（チェックオン）では確認画面なしで取得を試みる")
+    expect(page.input_value("#id_password") == "" and "/accounts/login/" in page.url,
+           "保存済みの情報がない場合は何も入力せず、手入力でログインできる状態のまま")
+
+    calls.clear()
+    submit(page, EMPLOYEE_NUMBER, PASSWORD, False)
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    expect(not [c for c in calls if c[0] == "store"], "チェックなしでは保存を依頼しない")
+    logout(page)
+    page.wait_for_timeout(500)
+    expect(not [c for c in calls if c[0] == "get"], "チェックオフに戻した後は取得しない")
+    context.close()
+
+    # 保存済みの情報がある場合：空の欄に入力し、ログインボタンは押さない。入力した内容で変更・ログインできる。
+    context, page, calls = open_context("saved")
+    page.goto(login_url)
+    submit(page, EMPLOYEE_NUMBER, PASSWORD, True)
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    logout(page)
+    page.wait_for_function("() => document.querySelector('#id_password').value !== ''", timeout=5000)
+    page.wait_for_timeout(1000)
+    expect(page.input_value("#id_username") == EMPLOYEE_NUMBER and "/accounts/login/" in page.url,
+           "保存済みの社員番号とパスワードを入力し、自動ログインはしない")
+    page.fill("#id_username", "99999")
+    expect(page.input_value("#id_username") == "99999", "自動入力された内容を手で変更できる")
+    page.fill("#id_username", EMPLOYEE_NUMBER)
+    page.click("button.auth-submit")
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    expect(True, "自動入力された内容でログインできる")
+    context.close()
+
+    # 取得より先に利用者が入力した場合は上書きしない。
+    context, page, calls = open_context("slow")
+    page.goto(login_url)
+    submit(page, EMPLOYEE_NUMBER, PASSWORD, True)
+    page.wait_for_url(lambda url: "/accounts/login/" not in url, timeout=10000)
+    page.click(".topbar-logout__button")
+    page.wait_for_url("**/accounts/login/**", timeout=10000)
+    page.fill("#id_username", "12345")
+    page.wait_for_timeout(2500)
+    expect(page.input_value("#id_username") == "12345" and page.input_value("#id_password") == "",
+           "利用者がすでに入力した内容は上書きしない")
+    context.close()
 
 
 def check_accessible_names(page, results, role):
