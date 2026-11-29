@@ -81,10 +81,6 @@ def _initial_values(values):
     )
 
 
-def _initial(session):
-    return _initial_values(current_values(session))
-
-
 def _initial_with_operations(session, proposal=None):
     """画面 24：操作（変更しない／変更／追加／取消）付きの初期値を作る。"""
     current = current_values(session)

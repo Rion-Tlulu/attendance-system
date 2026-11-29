@@ -240,8 +240,12 @@ document.addEventListener("DOMContentLoaded", () => {
       })
       .catch(() => { document.querySelector("[data-notification-open-error]").hidden = false; });
   }
+  // Esc はフォーカスの位置にかかわらず受け付ける（14章）。パネル内の文字をクリックすると
+  // フォーカスが body に移り、パネルの keydown だけでは閉じられなくなるため、document で受ける。
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !panel.hidden) hide();
+  });
   panel.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { hide(); return; }
     if (event.key !== "Tab") return;
     const nodes = focusable();
     if (!nodes.length) return;

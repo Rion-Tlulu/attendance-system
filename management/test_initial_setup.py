@@ -24,7 +24,7 @@ from management.models import Department, EmploymentInfo
 class InitialSetupProcedureTests(TestCase):
 
     def create_setup_account(self):
-        """手順1：docs に記載した shell のコードと同じ内容。"""
+        """手順1：README.md「初期セットアップ」に記載した shell のコードと同じ内容。"""
         Employee = get_user_model()
         setup = Employee.objects.create_user(
             employee_number="setup01",

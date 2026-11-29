@@ -456,15 +456,6 @@ p {
   content: "";
 }
 
-.side-switch {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 8px 0;
-  color: var(--green-800);
-  font-weight: 700;
-}
-
 .app-side-backdrop {
   display: none;
 }
@@ -477,10 +468,6 @@ p {
   min-width: 0;
 }
 
-.page--wide {
-  max-width: 1280px;
-}
-
 .page-head {
   display: flex;
   flex-wrap: wrap;
@@ -489,8 +476,7 @@ p {
   gap: 8px 16px;
 }
 
-.page-head h1,
-.page-title {
+.page-head h1 {
   margin: 0;
   font-weight: 700;
   line-height: 1.3;
@@ -533,16 +519,6 @@ p {
 .back-link:hover {
   background: var(--green-50);
   color: var(--green-950);
-}
-
-.title-with-icon {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.title-with-icon i {
-  color: var(--green-800);
 }
 
 /* ==========================================================================
@@ -596,10 +572,6 @@ details.card>summary::-webkit-details-marker {
 
 .panel> :last-child {
   margin-bottom: 0;
-}
-
-.stack>*+* {
-  margin-top: 14px;
 }
 
 .lead-center {
@@ -691,10 +663,6 @@ details.card>summary::-webkit-details-marker {
   width: 100%;
 }
 
-.btn--pill {
-  border-radius: 999px;
-}
-
 .btn-row {
   display: flex;
   flex-wrap: wrap;
@@ -708,10 +676,6 @@ details.card>summary::-webkit-details-marker {
 .btn-stack {
   display: grid;
   gap: 14px;
-}
-
-.btn-stack--inset {
-  padding: 0 20px;
 }
 
 .center-narrow {
@@ -876,46 +840,6 @@ details.card>summary::-webkit-details-marker {
   font-weight: 700;
 }
 
-.chip-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin-bottom: 18px;
-}
-
-.chip-row .kv {
-  margin: 0;
-  grid-template-columns: auto 1fr;
-}
-
-.chip-row .kv>dt {
-  margin: 4px;
-  padding: 6px 16px;
-  border-radius: var(--radius-sm);
-}
-
-.chip-row .kv>dd {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.kv-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin-bottom: 14px;
-}
-
-.kv-grid .kv {
-  margin: 0;
-  grid-template-columns: auto 1fr;
-}
-
-.kv-grid .kv>dd {
-  font-size: 17px;
-  font-weight: 700;
-}
-
 .plain-dl {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -958,24 +882,6 @@ details.card>summary::-webkit-details-marker {
    数値・ヒーロー
    ========================================================================== */
 
-.stat-panel {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  grid-auto-flow: column;
-  margin-bottom: 18px;
-  padding: 22px 26px;
-  border-radius: var(--radius);
-  background: var(--green-100);
-}
-
-.stat-panel>* {
-  padding: 0 24px;
-}
-
-.stat-panel>*+* {
-  border-left: 2px solid #c6d6ba;
-}
-
 .stat-label {
   display: block;
   font-size: 17px;
@@ -1015,104 +921,6 @@ details.card>summary::-webkit-details-marker {
 
 .stat-grid .stat-value {
   font-size: 28px;
-}
-
-.compare {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 18px;
-  padding: 20px 28px;
-  border-radius: var(--radius);
-  background: var(--green-100);
-}
-
-.compare__item {
-  text-align: center;
-}
-
-.compare__item+.compare__divider {
-  align-self: stretch;
-  width: 2px;
-  background: #c6d6ba;
-}
-
-.compare__label {
-  display: block;
-  font-size: 17px;
-  font-weight: 700;
-  text-align: left;
-}
-
-.compare__value {
-  display: block;
-  color: var(--green-950);
-  font-size: 54px;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.compare__date {
-  display: block;
-  color: var(--muted);
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.compare__list {
-  display: block;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.compare--review {
-  grid-template-columns: auto 1fr auto 1fr;
-}
-
-.compare__target {
-  padding-right: 28px;
-  border-right: 2px solid #c6d6ba;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.compare__arrow {
-  color: var(--green-950);
-  font-size: 26px;
-}
-
-.diff-strip {
-  display: grid;
-  grid-template-columns: minmax(150px, 30%) 1fr;
-  overflow: hidden;
-  margin-bottom: 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.diff-strip> :first-child {
-  display: flex;
-  align-items: center;
-  padding: 16px 30px;
-  background: var(--green-100);
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.diff-strip> :last-child {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  padding: 12px;
-  font-size: 30px;
-  font-weight: 700;
-}
-
-.diff-strip strong {
-  color: var(--green-900);
-  font-size: 36px;
 }
 
 /* ==========================================================================
@@ -1259,76 +1067,6 @@ h3.section-bar {
    打刻ホーム（E01）
    ========================================================================== */
 
-.clock-hero {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  overflow: hidden;
-  min-height: 145px;
-  margin-bottom: 18px;
-  padding: 16px 28px;
-  border-radius: var(--radius);
-  background: var(--green-100);
-}
-
-.clock-hero__date {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.clock-hero__time {
-  display: block;
-  color: var(--green-950);
-  font-size: 72px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-}
-
-.clock-hero__status {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-self: center;
-  align-items: center;
-  margin: 0;
-  gap: 16px;
-  padding-left: 40px;
-  border-left: 2px solid #c6d6ba;
-  color: var(--green-950);
-  font-size: 27px;
-  font-weight: 700;
-}
-
-.clock-hero__status-icon {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  background: var(--green-800);
-  color: #fff;
-  font-size: 22px;
-}
-
-.clock-hero__art {
-  position: absolute;
-  right: 14px;
-  bottom: 0;
-  width: 190px;
-  height: auto;
-  pointer-events: none;
-}
-
-.clock-guide {
-  margin: 10px 0 14px;
-  font-size: 17px;
-  text-align: center;
-}
-
 .clock-actions {
   display: grid;
 }
@@ -1339,244 +1077,6 @@ h3.section-bar {
 
 .clock-button {
   width: 100%;
-}
-
-.last-record {
-  display: grid;
-  grid-template-columns: minmax(140px, 26%) 1fr;
-  overflow: hidden;
-  margin: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.last-record dt {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  padding: 12px 24px;
-  background: var(--green-100);
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.last-record dd {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  margin: 0;
-  padding: 10px 28px;
-  font-size: 22px;
-  font-weight: 700;
-}
-
-/* 打刻ホーム：左に時刻・状態と操作、右に今日の記録（フロー表示） */
-.clock-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(280px, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.clock-layout__main .clock-actions {
-  width: 100%;
-  margin-bottom: 0;
-}
-
-.clock-hero--stack {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 20px 28px;
-}
-
-.clock-hero--stack .clock-hero__status {
-  align-self: flex-start;
-  padding: 8px 0 0;
-  border-left: 0;
-}
-
-.clock-hero--stack {
-  min-height: 190px;
-}
-
-.clock-hero--stack .clock-hero__art {
-  right: 20px;
-  width: 210px;
-}
-
-.clock-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 14px 0 4px;
-  padding: 12px 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: center;
-}
-
-.clock-stats>div+div {
-  border-left: 1px solid var(--line);
-}
-
-.clock-stats dt {
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.clock-stats dt i {
-  color: var(--green-800);
-}
-
-.clock-stats dd {
-  margin: 2px 0 0;
-  font-size: 24px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.clock-stats dd small {
-  margin-left: 2px;
-  font-size: 15px;
-}
-
-.clock-note {
-  display: flex;
-  gap: 8px;
-  margin: 16px 0 0;
-  padding: 10px 14px;
-  border-radius: var(--radius-sm);
-  background: var(--green-50);
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.clock-note i {
-  margin-top: 3px;
-  color: var(--green-800);
-}
-
-.record-flow-title {
-  font-size: 18px;
-}
-
-.record-flow {
-  margin: 0;
-  padding: 4px 0 0 2px;
-  list-style: none;
-}
-
-.record-flow__step {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-bottom: 26px;
-}
-
-/* ステップ間をつなぐ線と矢印 */
-.record-flow__step:not(:last-child)::before {
-  position: absolute;
-  top: 46px;
-  bottom: 6px;
-  left: 21px;
-  width: 2px;
-  background: #b9cfac;
-  content: "";
-}
-
-.record-flow__step:not(:last-child)::after {
-  position: absolute;
-  bottom: 2px;
-  left: 17px;
-  border-top: 7px solid #9fbf8f;
-  border-right: 5px solid transparent;
-  border-left: 5px solid transparent;
-  content: "";
-}
-
-.record-flow__step:last-child {
-  padding-bottom: 0;
-}
-
-.record-flow__icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--green-800);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--green-800);
-  font-size: 17px;
-}
-
-.record-flow__body {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  min-width: 0;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-
-.record-flow__time {
-  font-size: 20px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.record-flow__label {
-  font-weight: 700;
-}
-
-.record-flow__badge {
-  margin-left: auto;
-}
-
-.record-flow__step--last .record-flow__icon {
-  background: var(--green-800);
-  color: #fff;
-}
-
-.record-flow__step--last .record-flow__body {
-  border-color: #b9cfac;
-  background: var(--green-100);
-}
-
-.record-flow__step--next .record-flow__icon {
-  border-style: dashed;
-  border-color: #9aa59c;
-  color: #6b736c;
-}
-
-.record-flow__step--next .record-flow__body {
-  border-style: dashed;
-  background: transparent;
-  color: var(--muted);
-}
-
-.last-record--compact dt {
-  padding: 10px 16px;
-  font-size: 16px;
-}
-
-.last-record--compact dd {
-  padding: 8px 16px;
-  font-size: 18px;
-}
-
-.kv-table--compact>dt,
-.kv-table--compact>dd {
-  padding: 8px 16px;
-  font-size: 16px;
 }
 
 /* ==========================================================================
@@ -1704,10 +1204,6 @@ fieldset.field {
   font-weight: 700;
 }
 
-.label-note {
-  font-weight: 700;
-}
-
 input[type="text"],
 input[type="password"],
 input[type="search"],
@@ -1776,8 +1272,7 @@ input[type="radio"] {
   flex: none;
 }
 
-.field-help,
-.helptext {
+.field-help {
   display: block;
   margin: 6px 0 0;
   color: var(--muted);
@@ -1884,12 +1379,6 @@ input[type="radio"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 40px;
-}
-
-.form-grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 24px;
 }
 
 /* ラベルセル付きの入力行（画面 07・17・24） */
@@ -2030,10 +1519,6 @@ input[type="radio"] {
   align-items: center;
   font-size: 17px;
   font-weight: 700;
-}
-
-.mb-18 {
-  margin-bottom: 18px;
 }
 
 /* 代理申請の対象社員（画面 24） */
@@ -2268,16 +1753,6 @@ input[type="radio"] {
   padding: 8px 20px;
 }
 
-/* 日別詳細の比較表：項目名（休憩1 など）は折り返さない */
-.daily-compare tbody th {
-  white-space: nowrap;
-}
-
-/* 日別詳細：原記録と現在の値が異なる行（修正が反映された行） */
-.data-table .is-changed-row td:last-child {
-  font-weight: 700;
-}
-
 .data-table .empty-cell {
   padding: 28px;
   color: var(--muted);
@@ -2294,22 +1769,6 @@ input[type="radio"] {
 .name-cell strong {
   display: block;
   font-size: 17px;
-}
-
-.date-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  color: var(--green-800);
-  font-weight: 700;
-}
-
-.date-link span {
-  text-decoration: underline;
-}
-
-.date-link i {
-  font-size: 0.85em;
 }
 
 /* スマートフォン用カード */
@@ -2450,36 +1909,6 @@ input[type="radio"] {
   background: var(--green-50);
 }
 
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  margin-bottom: 18px;
-}
-
-.month-pill {
-  min-width: 260px;
-  min-height: 50px;
-  padding: 6px 48px 6px 22px;
-  border: 2px solid var(--green-800);
-  border-radius: 999px;
-  background-color: var(--surface);
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.month-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 18px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #d4e0ca;
-}
-
-.month-bar input[type="month"],
 .month-input {
   width: auto;
   min-width: 250px;
@@ -2492,29 +1921,6 @@ input[type="radio"] {
   font-weight: 700;
 }
 
-.month-bar__status {
-  padding-left: 20px;
-  border-left: 2px solid #c6d6ba;
-  font-size: 17px;
-}
-
-.stat-panel--flat {
-  margin: 0;
-  padding: 16px 0 0;
-  background: none;
-  border-radius: 0;
-}
-
-.stat-panel--flat>*:first-child {
-  padding-left: 18px;
-}
-
-.month-select {
-  max-width: 270px;
-  font-size: 20px;
-  font-weight: 700;
-}
-
 .month-field {
   min-width: 240px;
   font-weight: 700;
@@ -2523,37 +1929,6 @@ input[type="radio"] {
 /* 後に書かれた・詳細度の高いルールに負けないよう、詳細度を上げた別ルールにしている（記述順と詳細度だけで優先させる）。 */
 .month-field.month-field {
   width: auto;
-}
-
-.filter-details {
-  margin-left: auto;
-}
-
-.filter-details>summary {
-  list-style: none;
-}
-
-.filter-details>summary::-webkit-details-marker {
-  display: none;
-}
-
-.filter-details[open] {
-  flex-basis: 100%;
-}
-
-.filter-details[open]>summary {
-  display: flex;
-  width: max-content;
-  margin-left: auto;
-  background: var(--green-50);
-}
-
-.filter-panel {
-  margin-top: 14px;
-  padding: 18px 22px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: #fdfcf9;
 }
 
 .link-details {
@@ -2687,51 +2062,6 @@ input[type="radio"] {
   color: var(--muted);
 }
 
-.audit-card {
-  margin-bottom: 18px;
-  overflow: hidden;
-  border-radius: var(--radius);
-}
-
-.audit-card>summary {
-  display: block;
-  padding: 16px 70px 16px 22px;
-  border-radius: var(--radius);
-  background: var(--green-100);
-  cursor: pointer;
-  list-style: none;
-  position: relative;
-}
-
-.audit-card>summary::-webkit-details-marker {
-  display: none;
-}
-
-.audit-card>summary::after {
-  position: absolute;
-  top: 50%;
-  right: 30px;
-  width: 14px;
-  height: 14px;
-  border-right: 3px solid var(--text);
-  border-bottom: 3px solid var(--text);
-  content: "";
-  transform: translateY(-75%) rotate(45deg);
-}
-
-.audit-card[open]>summary::after {
-  transform: translateY(-25%) rotate(225deg);
-}
-
-.card.audit-card {
-  padding: 14px;
-}
-
-details.card.audit-card>summary {
-  width: auto;
-  font-size: inherit;
-}
-
 .text-right {
   text-align: right;
 }
@@ -2770,23 +2100,6 @@ details.card.audit-card>summary {
 
 .audit-card__meta dd {
   margin: 0;
-}
-
-.audit-card__body {
-  padding: 14px 4px 0;
-}
-
-.audit-card__body .kv-table {
-  margin-bottom: 8px;
-}
-
-.audit-card__body .kv-table>dt {
-  color: var(--green-900);
-  font-size: 17px;
-}
-
-.audit-card__body .kv-table>dd {
-  font-size: 17px;
 }
 
 /* ==========================================================================
@@ -3089,25 +2402,6 @@ details.card.audit-card>summary {
   margin-bottom: 20px;
 }
 
-.f11-chart__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.f11-chart__heading h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.f11-chart__heading p {
-  margin: 0;
-  color: var(--muted);
-}
-
 .f11-chart__table-wrap {
   overflow-x: auto;
   max-height: 420px;
@@ -3189,10 +2483,6 @@ details.card.audit-card>summary {
 /* ==========================================================================
    ログイン・初回パスワード変更
    ========================================================================== */
-
-.auth-frame {
-  min-height: 100dvh;
-}
 
 .auth-main {
   min-height: calc(100dvh - var(--header-height));
@@ -3383,111 +2673,9 @@ details.card.audit-card>summary {
   background: var(--green-100);
 }
 
-.detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px 0;
-  margin-bottom: 14px;
-  padding: 4px 8px;
-}
-
-.detail-head>div:not(.detail-head__badges) {
-  padding: 0 34px;
-}
-
-.detail-head>div:first-child {
-  padding-left: 0;
-}
-
-.detail-head>div:not(.detail-head__badges)+div:not(.detail-head__badges) {
-  border-left: 2px solid var(--line);
-}
-
-.detail-head dt {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.detail-head dd {
-  margin: 0;
-  font-size: 18px;
-}
-
-.detail-head__badges {
-  display: flex;
-  gap: 12px;
-  margin-left: auto;
-}
-
-/* 種別・状態のバッジを dt/dd で囲んでも、バッジを直接の flex 要素として並べる */
-.detail-head__badges dd {
-  display: contents;
-}
-
 /* 後に書かれた・詳細度の高いルールに負けないよう、詳細度を上げた別ルールにしている（記述順と詳細度だけで優先させる）。 */
 .small-label.small-label {
   font-size: 17px;
-}
-
-.detail-head__badges .badge {
-  min-height: 42px;
-  font-size: 17px;
-}
-
-.summary-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-bottom: 18px;
-  padding: 18px 30px;
-  border-radius: var(--radius);
-}
-
-.summary-strip>* {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding: 0 26px;
-}
-
-.summary-strip>*:first-child {
-  padding-left: 0;
-}
-
-.summary-strip>*+* {
-  border-left: 2px solid #c6d6ba;
-}
-
-.summary-strip__value {
-  font-size: 20px;
-  font-weight: 700;
-}
-
-.summary-strip__value i {
-  margin-right: 10px;
-  color: var(--text);
-}
-
-.summary-strip__label {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.summary-strip__big {
-  color: var(--green-900);
-  font-size: 33px;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.summary-strip__big small {
-  font-size: 0.6em;
-}
-
-.summary-strip--right {
-  margin-left: auto;
 }
 
 .inline-actions {
@@ -3495,22 +2683,6 @@ details.card.audit-card>summary {
   flex-wrap: wrap;
   align-items: center;
   gap: 14px 22px;
-}
-
-.analysis-row {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
-  align-items: center;
-  gap: 18px 26px;
-  margin-bottom: 18px;
-  padding: 14px 26px;
-  border-radius: var(--radius);
-  background: var(--green-50);
-}
-
-.analysis-row>span {
-  font-size: 17px;
-  font-weight: 700;
 }
 
 .pre {
@@ -3571,18 +2743,6 @@ details.card.audit-card>summary {
   font-size: 17px;
 }
 
-.delete-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 700;
-}
-
-.delete-check input {
-  width: 22px;
-  height: 22px;
-}
-
 /* ==========================================================================
    レスポンシブ：タブレット
    ========================================================================== */
@@ -3632,24 +2792,12 @@ details.card.audit-card>summary {
     font-size: 17px;
   }
 
-  .clock-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(250px, 0.9fr);
-  }
-
   .brand {
     font-size: 22px;
   }
 
   .topbar-identity>* {
     padding: 4px 14px;
-  }
-
-  .clock-hero__art {
-    display: none;
-  }
-
-  .compare__value {
-    font-size: 48px;
   }
 }
 
@@ -3839,10 +2987,6 @@ details.card.audit-card>summary {
     flex-direction: column;
   }
 
-  .btn-row--split.btn-row--reverse-sm {
-    flex-direction: column-reverse;
-  }
-
   .kv,
   .kv-table,
   .form-row {
@@ -3870,8 +3014,6 @@ details.card.audit-card>summary {
     font-size: 19px;
   }
 
-  .kv--stack,
-  .form-row--stack,
   .form-row--top {
     grid-template-columns: 1fr;
   }
@@ -3888,15 +3030,6 @@ details.card.audit-card>summary {
     padding: 8px 10px;
   }
 
-  .kv--stack>dt,
-  .form-row--stack>.form-row__label {
-    padding: 6px 12px;
-  }
-
-  .form-row--stack>.form-row__control {
-    padding: 0 6px 8px;
-  }
-
   .form-row--plain {
     grid-template-columns: 1fr;
     gap: 6px;
@@ -3904,12 +3037,6 @@ details.card.audit-card>summary {
 
   .form-row--plain>.form-row__label {
     font-size: 16px;
-  }
-
-  .chip-row,
-  .kv-grid {
-    grid-template-columns: 1fr;
-    gap: 6px;
   }
 
   .proxy-head {
@@ -3986,24 +3113,7 @@ details.card.audit-card>summary {
     font-size: 18px;
   }
 
-  .chip-row .kv,
-  .kv-grid .kv {
-    grid-template-columns: minmax(96px, 34%) 1fr;
-  }
-
-  .chip-row .kv>dt {
-    margin: 2px;
-    padding: 4px 12px;
-  }
-
-  .chip-row .kv>dd,
-  .kv-grid .kv>dd {
-    padding: 4px 12px;
-    font-size: 16px;
-  }
-
-  .form-grid-2,
-  .form-grid-3 {
+  .form-grid-2 {
     grid-template-columns: 1fr;
   }
 
@@ -4044,68 +3154,6 @@ details.card.audit-card>summary {
     font-size: 16px;
   }
 
-  .clock-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .clock-hero--stack {
-    align-items: center;
-  }
-
-  .clock-hero--stack .clock-hero__status {
-    align-self: center;
-  }
-
-  .clock-hero {
-    flex-direction: column;
-    gap: 6px;
-    min-height: 0;
-    padding: 18px 14px;
-    text-align: center;
-  }
-
-  .clock-hero__date {
-    font-size: 17px;
-  }
-
-  .clock-hero__time {
-    font-size: 54px;
-  }
-
-  .clock-hero__status {
-    padding-left: 0;
-    border-left: 0;
-    font-size: 24px;
-  }
-
-  .clock-hero__status-icon {
-    width: 50px;
-    height: 50px;
-    font-size: 19px;
-  }
-
-  .clock-guide {
-    font-size: 16px;
-  }
-
-  .last-record dt {
-    padding: 12px 14px;
-    font-size: 16px;
-  }
-
-  .last-record dd {
-    padding: 12px 18px;
-    font-size: 19px;
-  }
-
-  .stat-panel {
-    padding: 14px 16px;
-  }
-
-  .stat-panel>* {
-    padding: 0 12px;
-  }
-
   .stat-label {
     font-size: 15px;
   }
@@ -4125,10 +3173,6 @@ details.card.audit-card>summary {
     white-space: nowrap;
   }
 
-  .month-bar input[type="month"] {
-    flex: 1;
-  }
-
   .stat-grid .stat-label {
     font-size: 15px;
   }
@@ -4137,113 +3181,13 @@ details.card.audit-card>summary {
     font-size: 20px;
   }
 
-  .compare {
-    grid-template-columns: 1fr;
-    padding: 14px 20px;
-  }
-
-  .compare__divider {
-    display: none;
-  }
-
-  .compare__item {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-    text-align: left;
-  }
-
-  .compare__item+.compare__item {
-    padding-top: 8px;
-    border-top: 1px solid #c6d6ba;
-  }
-
-  .compare__value {
-    font-size: 37px;
-  }
-
-  .compare__label {
-    min-width: 4em;
-    font-size: 16px;
-  }
-
-  .compare--review {
-    grid-template-columns: auto 1fr auto 1fr;
-    gap: 8px;
-    padding: 12px;
-  }
-
-  .compare--review .compare__item {
-    display: block;
-    text-align: center;
-  }
-
-  .compare--review .compare__item+.compare__arrow+.compare__item {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .compare--review .compare__value {
-    font-size: 26px;
-  }
-
-  .compare--review .compare__label {
-    font-size: 13px;
-    text-align: center;
-  }
-
-  .compare__target {
-    padding-right: 10px;
-    font-size: 16px;
-  }
-
-  .compare__arrow {
-    font-size: 19px;
-  }
-
-  .diff-strip> :first-child {
-    padding: 12px 16px;
-    font-size: 16px;
-  }
-
-  .diff-strip> :last-child {
-    font-size: 20px;
-    gap: 12px;
-  }
-
-  .diff-strip strong {
-    font-size: 26px;
-  }
-
-  .table-wrap--keep {
-    display: block;
-  }
-
   .data-table {
     font-size: 15px;
   }
 
-  .month-pill {
-    min-width: 0;
-    font-size: 19px;
-  }
-
-  .month-bar input[type="month"],
   .month-input {
     min-width: 0;
     font-size: 17px;
-  }
-
-  .month-bar__status {
-    flex-basis: 100%;
-    padding-left: 4px;
-    border-left: 0;
-    font-size: 16px;
-  }
-
-  .toolbar {
-    flex-direction: column;
-    align-items: stretch;
   }
 
   .search-card {
@@ -4260,13 +3204,6 @@ details.card.audit-card>summary {
   /* 後に書かれた・詳細度の高いルールに負けないよう、詳細度を上げた別ルールにしている（記述順と詳細度だけで優先させる）。 */
   .month-field.month-field {
     width: 0;
-  }
-
-  .filter-details,
-  .filter-details>summary,
-  .filter-details[open]>summary {
-    width: 100%;
-    margin-left: 0;
   }
 
   .search-grid {
@@ -4377,58 +3314,6 @@ details.card.audit-card>summary {
 
   .hero-dl dd {
     font-size: 17px;
-  }
-
-  .detail-head {
-    display: grid;
-    grid-template-columns: max-content 1fr;
-    gap: 4px 20px;
-  }
-
-  .detail-head>div:not(.detail-head__badges) {
-    display: contents;
-  }
-
-  .detail-head dt {
-    font-size: 14px;
-  }
-
-  .detail-head dd {
-    font-size: 16px;
-  }
-
-  .detail-head__badges {
-    grid-column: 1 / -1;
-    justify-content: center;
-    margin: 6px 0 0;
-  }
-
-  .summary-strip {
-    display: grid;
-    padding: 12px 16px;
-  }
-
-  .summary-strip>* {
-    padding: 6px 0;
-  }
-
-  .summary-strip>*+* {
-    border-top: 1px solid #c6d6ba;
-    border-left: 0;
-  }
-
-  .summary-strip__value {
-    font-size: 17px;
-  }
-
-  .summary-strip__big {
-    font-size: 27px;
-  }
-
-  .analysis-row {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    padding: 12px 14px;
   }
 
   .candidate-strip {
@@ -4823,34 +3708,6 @@ details.card.audit-card>summary {
     font-size: 14px;
   }
 
-  /* 数値パネル（実働合計・未完了）は1行ずつ並べ、数字が重ならないようにする */
-  .stat-panel {
-    display: block;
-    padding: 6px 16px;
-  }
-
-  .stat-panel>* {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 0;
-  }
-
-  .stat-panel>*:first-child {
-    padding-left: 0;
-  }
-
-  .stat-panel>*+* {
-    border-top: 1px solid #c6d6ba;
-    border-left: 0;
-  }
-
-  .stat-panel .stat-value {
-    font-size: 28px;
-    white-space: nowrap;
-  }
-
   /* 代理申請の対象社員：折り返した時に区切り線がずれないようにする */
   .proxy-head>*+* {
     border-left: 0;
@@ -4867,8 +3724,6 @@ details.card.audit-card>summary {
     padding: 0 8px;
   }
 }
-
-/* 動きを減らす設定では、transition をはじめから指定しない（下記の no-preference を参照）。 */
 
 /* C01：ログイン情報を保存する（11章） */
 .login-remember {
@@ -4896,18 +3751,6 @@ details.card.audit-card>summary {
 .flash--clock-result {
   font-size: 18px;
   font-weight: 700;
-}
-
-/* E02・A04：前月・当月・翌月の切替（04章） */
-.month-switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.month-switch .btn {
-  min-height: 44px;
 }
 
 /* ==========================================================================
@@ -5227,14 +4070,12 @@ body {
 
 /* ---------- 見出し・カード ---------- */
 
-.page-head h1,
-.page-title {
+.page-head h1 {
   display: flex;
   align-items: center;
 }
 
-.page-head h1>i,
-.page-title>i {
+.page-head h1>i {
   color: var(--text);
 }
 
@@ -5264,8 +4105,7 @@ body {
   color: var(--muted);
 }
 
-.panel,
-.summary-strip {
+.panel {
   background: var(--beige);
 }
 
@@ -5653,10 +4493,6 @@ textarea {
 
 .status-mark--stop i {
   color: #c62828;
-}
-
-.status-mark--warn i {
-  color: #a86b00;
 }
 
 /* 一覧の下：件数・ページ切替・1ページの件数 */
@@ -6740,7 +5576,6 @@ textarea {
   text-align: center;
 }
 
-
 /* 表の見出しのセル（アカウント情報など）はベージュにする */
 .kv-table>dt,
 .kv-table>.kv__label {
@@ -6976,14 +5811,12 @@ html {
   margin-bottom: 12px;
 }
 
-.page-head h1,
-.page-title {
+.page-head h1 {
   gap: 10px;
   font-size: 24px;
 }
 
-.page-head h1>i,
-.page-title>i {
+.page-head h1>i {
   font-size: 22px;
 }
 

@@ -2123,6 +2123,18 @@ class Version143RulesTests(TestCase):
         self.assertEqual(csv_safe("　＋1"), "TXT_　＋1")
         self.assertEqual(csv_safe(""), "")
 
+    def test_csv_whitespace_only_value_is_not_prefixed(self):
+        """空白だけの値は数式にならないため TXT_ を付けない（08章。回帰テスト）。
+
+        以前は先頭の空白を除いた結果が空文字になり、「'' in 文字列」が常に真となって
+        TXT_ が付いていた。空白の後に記号が続く値は従来どおり付ける。
+        """
+        self.assertEqual(csv_safe("   "), "   ")
+        self.assertEqual(csv_safe("　"), "　")
+        self.assertEqual(csv_safe(" =1"), "TXT_ =1")
+        self.assertEqual(csv_safe("\t1"), "TXT_\t1")
+        self.assertEqual(csv_safe("a=1"), "a=1")
+
     def test_employment_profile_can_clear_legacy_retirement_date(self):
         """退職日を解除したら、以前の退職日が復活しない（在籍日の正本は雇用情報だけ）。"""
         self.employee.hire_date = date(2024, 1, 1)

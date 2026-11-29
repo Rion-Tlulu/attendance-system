@@ -4,10 +4,6 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 
-from .department_rules import (
-    available_department_codes,
-    normalize_department_name,
-)
 from .models import Department, EmploymentInfo
 
 Employee = get_user_model()
@@ -412,38 +408,3 @@ class EmploymentInfoForm(forms.ModelForm):
             )
 
         return cleaned
-
-
-# ============================================================
-# 部署新規登録フォーム
-# ============================================================
-
-
-class DepartmentCreateForm(forms.Form):
-    """部署マスターの新規登録フォーム。"""
-
-    name = forms.CharField(
-        label="部署名",
-        max_length=100,
-        widget=forms.TextInput(
-            attrs={
-                "autocomplete": "off",
-            }
-        ),
-    )
-
-    code = forms.TypedChoiceField(
-        label="採番用コード",
-        coerce=int,
-        empty_value=None,
-    )
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        self.fields["code"].choices = [
-            (code, str(code)) for code in available_department_codes()
-        ]
-
-    def clean_name(self):
-        return normalize_department_name(self.cleaned_data["name"])

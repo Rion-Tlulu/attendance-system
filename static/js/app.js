@@ -456,7 +456,14 @@ document.addEventListener("DOMContentLoaded", () => {
 (() => {
   function openTarget(hash) {
     if (!hash || hash.length < 2) return;
-    const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+    let id;
+    try {
+      id = decodeURIComponent(hash.slice(1));
+    } catch (_error) {
+      // 「#%E0」など不正な表記の URL は、移動先なしとして何もしない（例外を出さない）。
+      return;
+    }
+    const target = document.getElementById(id);
     const details = target?.closest("details");
     if (details && !details.open) details.open = true;
   }

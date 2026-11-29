@@ -71,7 +71,7 @@ def _short(text, work_day):
     day_text = work_day.strftime("%Y/%m/%d") if hasattr(work_day, "strftime") else str(work_day or "")
     if parts["date"] == day_text:
         return parts["time"]
-    year, month, day = parts["date"].split("/")
+    _year, month, day = parts["date"].split("/")
     return f"{int(month)}/{int(day)} {parts['time']}"
 
 
