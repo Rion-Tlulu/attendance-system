@@ -1,0 +1,25 @@
+{# アカウント情報とパスワード変更（社員画面・管理者画面で共通）。password_action は呼び出し元が指定する。 #}
+<div class="account-layout">
+<section class="card account-card" aria-labelledby="account-title">
+    <div class="account-card__body">
+        <h2 class="card-title" id="account-title"><i class="fa-solid fa-user" aria-hidden="true"></i>アカウント情報</h2>
+        <dl class="kv-table kv-table--strong">
+            <dt>社員番号</dt><dd>{{ employee_number }}</dd>
+            <dt>氏名</dt><dd>{{ display_name }}</dd>
+            <dt>部署</dt><dd>{{ department_label }}</dd>
+            <dt>権限</dt><dd>{{ account_role }}</dd>
+        </dl>
+    </div>
+</section>
+
+<section class="card" aria-labelledby="password-title">
+    <h2 class="card-title" id="password-title"><i class="fa-solid fa-lock" aria-hidden="true"></i>パスワード変更</h2>
+    <form method="post" action="{{ password_action }}" class="password-inline">
+        {% csrf_token %}
+        {% include "components/password_fields.html" with password_form=password_form %}
+        <div class="password-inline__actions">
+            <button type="submit" class="btn btn--lg"><i class="fa-solid fa-key" aria-hidden="true"></i> パスワードを変更する</button>
+        </div>
+    </form>
+</section>
+</div>

@@ -1,4 +1,4 @@
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad((signal) => {
   const form = document.querySelector("form[data-number-candidate-url]");
   const select = form?.querySelector("[name=department_choice]");
   const output = document.getElementById("employee-number-candidate");
@@ -6,6 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!form || !select || !output) return;
 
   let currentRequest;
+  signal.addEventListener("abort", () => currentRequest?.abort(), { once: true });
   const update = async () => {
     currentRequest?.abort();
     if (candidate) candidate.value = "";

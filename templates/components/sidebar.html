@@ -1,5 +1,5 @@
 {% load navigation %}{% side_menu as menu %}
-<nav class="side-navigation" aria-label="{{ menu.title }}">
+<nav class="side-navigation" id="side-navigation" aria-label="{{ menu.title }}">
   <p class="side-title" aria-hidden="true"><i class="{{ menu.icon }}" aria-hidden="true"></i>{{ menu.title }}</p>
   <ul class="side-tree">
     {% for group in menu.groups %}

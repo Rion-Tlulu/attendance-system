@@ -38,7 +38,8 @@
 | E01 | 打刻ホーム（出勤・休憩開始・休憩終了・退勤） | 全員 | `/employee/` | `attendance/views.py`・`attendance/services.py` |
 | E02 | 自分の勤怠（月次・グラフ） | 全員 | `/employee/monthly/` | `attendance/views.py`・`attendance/reporting.py` |
 | E03 | 日別詳細と修正申請 | 全員 | `/employee/daily/<年>/<月>/<日>/` | `corrections/views.py`・`corrections/services.py` |
-| C02 | アカウントと使い方 | 全員 | `/accounts/overview/`・`/accounts/guide/` | `accounts/views.py` |
+| C02 | アカウントと使い方（社員画面） | 全員 | `/accounts/overview/`・`/accounts/guide/` | `accounts/views.py` |
+| C02 | アカウントと使い方（管理者画面） | 管理者 | `/management/account/`・`/management/account/guide/` | `management/account_views.py` |
 | C03 | 通知パネルと一覧 | 全員 | `/notifications/` | `notifications/`・`static/js/notifications.js` |
 | A01 | 勤怠一覧（未完了件数・グラフ） | 管理者 | `/management/attendance/` | `management/views.py`・`management/templatetags/a01_dashboard.py` |
 | A02 | 申請一覧と承認・差戻し | 管理者 | `/management/corrections/` | `management/views.py`・`management/services.py` |
@@ -48,6 +49,10 @@
 | A05 | 操作履歴 | 管理者 | `/management/audit/` | `management/views.py`・`management/templatetags/a05_audit.py` |
 | A06 | 業務管理者の権限管理 | 管理者 | `/management/roles/` | `management/role_views.py`・`management/role_management.py` |
 | A07 | 部署登録 | 管理者 | `/management/departments/new/` | `management/department_views.py`・`management/department_rules.py` |
+
+C02 は社員画面と管理者画面で別の画面です。社員画面は打刻・自分の勤怠の使い方、管理者画面は管理業務の使い方を案内します。パスワードは同じアカウントのもので、変更後は操作した側の画面に移動します（社員画面は打刻ホーム、管理者画面は管理者のアカウント画面。社員画面のアカウント画面からの変更も打刻ホーム）。
+
+幅 861px 以上（PC・横向きタブレット）では、左上の「メニューを閉じる」で左メニューを折りたたみ、本文を広く使えます。状態は Cookie `side_menu`（値は `collapsed`・`open` だけ、有効期限 1 年）に記録し、サーバーが最初の表示から反映します。860px 以下は、ヘッダーの「メニュー」で開く引き出し式です。
 
 画面の見た目は `docs/screenshot/` にあります（例：[打刻ホーム](docs/screenshot/employeeHome.png)、[自分の勤怠](docs/screenshot/employee_Monthly.png)、[勤怠一覧](docs/screenshot/management_Attendance.png)、[申請詳細](docs/screenshot/management_Corrections_details.png)、[月次詳細と出力](docs/screenshot/management_Employees_Months.png)）。
 
@@ -205,7 +210,7 @@ attendance_system_v1.5.7/
 │   └── 403.html                  権限エラー画面（Django が自動で使う）
 ├── static/
 │   ├── css/app.css               全画面共通のスタイル（冒頭に構成と修正時の注意あり）
-│   ├── js/                       app.js（共通）・login.js・notifications.js・employee-number.js・issued-credentials.js
+│   ├── js/                       app.js（共通）・navigate.js（画面の移動）・login.js・notifications.js・employee-number.js・issued-credentials.js
 │   ├── img/                      イラスト・ファビコン
 │   └── vendor/chartjs/           Chart.js 本体とライセンス
 ├── scripts/                  運用・確認用スクリプト（Django の外から実行する）
@@ -274,7 +279,30 @@ sequenceDiagram
 
 **月次確定 → CSV**：翌月 1 日 00:00 以降、A04 で照合を確認して確定（`management.services.finalize_month`。画面表示時の版と一致しない場合は確定しない。解除は `reopen_month`）→ 確定版（スナップショット）を保存 → A04 の CSV 出力で出力 ID を発行（`management/export_batches.py`）→ 日次・月次 CSV を同じ出力 ID で取得。解除・再確定で古い出力 ID は失効します。
 
-### 7.4 設計方針
+### 7.4 画面の移動（`static/js/navigate.js`）
+
+画面を移動するときに白い画面が見えないように、ログイン後の画面どうしの **リンク・検索（GET）・戻る／進む** は、文書を読み直さずに本文とメニューだけを差し替えます。次の画面の準備ができるまで前の画面を表示し続け、取得に 0.2 秒以上かかる場合は上端に進行中の線を出します。
+
+- **対象外（これまで通り文書を読み直す）**：打刻・申請・承認などの送信（POST）、ログイン、ログアウト、ログイン画面、初回パスワード変更。
+- **通常の移動に自動で切り替える場合**：取得できない、HTML 以外・エラーの応答、ログイン画面へ移された（セッション切れ）、利用者が変わった。
+- **サーバー側は変わりません**：権限の確認は毎回行い、応答は `no-store` のままです。JavaScript が無効でも通常のリンクとして動きます。
+- **差し替える範囲**：`main`、左メニュー、ヘッダーの画面名・利用者名・切替リンク・ログアウト、通知の未読件数、タイトル。`templates/base.html` で画面ごとに変わる部分を増やした場合は、`navigate.js` の `swap()` にも追加します。
+- 移動後は、読み直した場合と同じくフォーカスを画面の先頭に戻し、画面名を読み上げソフトに伝えます。
+
+### 7.5 CSRF トークンが古くなった画面（`static/js/app.js`）
+
+ログインすると、Django は CSRF の値を作り直します。Cookie は **同じブラウザーの全タブ・全ウィンドウで共有** されるため、別のタブでログインし直すと、開いたままの画面のトークンが合わなくなり、そのまま送信すると 403 になります。同じブラウザーで同時にログインできるのは 1 人だけです（管理者と社員を同時に確認する場合は、シークレット（InPrivate）ウィンドウや別のブラウザーを使います）。
+
+| 画面の操作 | 古い画面での動き |
+|---|---|
+| ログアウト・ログイン（`data-session-form` を付けたフォーム） | 送信の直前に Cookie の現在の値に合わせるため、1 回で成功する。ログアウトは、そのブラウザーで現在ログインしている利用者がログアウトする |
+| 打刻・申請・承認・通知の既読などの送信 | **送信せず**、「最新の画面を開く」案内を表示する。タブに戻った時点でも表示する |
+| JavaScript が使えない場合など | `templates/403_csrf.html` の日本語の案内（送信した操作は実行されない） |
+
+- `data-session-form` は **ログアウトとログイン以外に付けないでください**。打刻などの値を自動で合わせると、別の利用者に切り替わった後で、その利用者の操作として記録されるおそれがあります（`accounts/test_csrf_stale_page.py` が確認します）。
+- `app.js` が Cookie を読むため、`CSRF_COOKIE_HTTPONLY` は既定（False）のままにします。CSRF の検査そのものは緩めていません。
+
+### 7.6 設計方針
 
 - **SQLite で書き込みを直列化**：`transaction_mode=IMMEDIATE`、ロック待ち 20 秒（`config/settings.py`）。`select_for_update` は SQLite では効かないため、トランザクションの開始時に書き込みロックを取ります。
 - **部分保存をしない**：保存に失敗した場合は成功と表示せず、「保存結果を確認できませんでした」と案内します（`config/db_errors.py`）。
@@ -370,8 +398,11 @@ erDiagram
 - 業務ルールは `services.py`（または `validation.py` など専用モジュール）に置き、views は入力の受け取りと画面表示に専念させます。
 - 更新処理は `transaction.atomic()` の中で、対象の状態と実行者の権限を **再確認** してから保存します。
 - 画面の文言・エラーメッセージは日本語で、次に取れる操作を示します。
+- 画面の本文を扱う JavaScript は `DOMContentLoaded` ではなく `window.appPage.onLoad((signal) => { ... })` に登録します（7.4。差し替えた画面でも実行されます）。タイマーや `window` へのイベントは、`signal` の中止で後片付けします。そのスクリプトは `{% block extra_js %}` で読み込みます（本文内に書くと `app.js` より先に実行されます）。テンプレートに実行する JavaScript を直接書きません。
 - テンプレートでは `|safe` を使いません（自動エスケープに任せる）。JavaScript では `innerHTML` に外部の値を入れず `textContent` を使います。
 - CSS は `static/css/app.css` の冒頭にある「修正するときの注意」に従います（`!important` は使わない、色は `:root` の変数を使う）。
+- 画面幅向け（`@media`）の指定は、同じセレクターの無条件の指定より **後** に書きます。前に書くと打ち消され、スマートフォンで画面が崩れます。
+- 画面を変えたら、幅 320・375・768・1024・1280px（メニューを閉じた状態も）で、文字の重なり、語の途中の改行、横方向のはみ出しがないことを確認します。本文の文字は 16px 以上を保ちます。見出し・項目名・ボタンは文節で改行し（`word-break: auto-phrase`。未対応のブラウザーでは通常の改行）、氏名や「数値＋単位」は改行させません。
 - 新しい画面には `@never_cache` と、管理画面なら `@business_admin_required` を付けます（付け忘れはテストが検出します）。
 
 ### 10.2 機能を追加・修正する手順
@@ -426,12 +457,12 @@ python manage.py test attendance.tests.F11ChartTests   # クラス単位
 
 | 場所 | 主な内容 |
 |---|---|
-| `accounts/tests.py`・`accounts/test_*.py` | ログイン、初回変更、ロック、Cache-Control、HTML の ID 重複・参照切れ、ログイン情報の保存 |
+| `accounts/tests.py`・`accounts/test_*.py` | ログイン、初回変更、ロック、Cache-Control、HTML の ID 重複・参照切れ、ログイン情報の保存、古い画面の CSRF |
 | `attendance/tests.py`・`attendance/test_*.py` | 打刻・時間計算・月の範囲・グラフ・CSV 文字列 |
 | `corrections/tests.py`・`corrections/test_*.py` | 修正申請・確認・取り下げ |
 | `management/test_*.py` | 管理画面の全 URL の権限、承認・確定・CSV、採番と台帳、SQLite の同時実行、受入条件（T01〜T19）、クエリ数、バックアップスクリプト |
 | `notifications/tests.py` | 通知の宛先・既読・重複防止・定期処理 |
-| `config/test_static_assets.py` | 静的ファイルの参照 |
+| `config/test_static_assets.py` | 静的ファイルの参照、CSS の取り決め（画面幅向けの指定が打ち消されないことを含む）、画面ごとのスクリプトの読み込み順 |
 
 テストデータは各テストの `setUpTestData`／`setUp` で作り、本番データには依存しません。テスト同士は独立していて、実行順序に依存しません。
 
@@ -528,6 +559,20 @@ python scripts/backup_sqlite.py restore-test  # 最新のバックアップを�
 
 照合できない間は、部署登録と新規採番が自動で止まります（20章）。
 
+#### DB ファイルを入れ替える場合（別の環境の DB・ダミーデータを持ち込む）
+
+**`db.sqlite3` と `.local/numbering-ledger.json` は 2 つで 1 組です。** DB ファイルだけをコピーすると、部署登録・社員登録・異動の採番が止まります（社員番号の候補が表示されず、「部署・番号の保全記録とDBが一致しません」と表示されます）。
+
+1. Web アプリを止める。
+2. いまの DB と台帳を、**組にして**別名で退避する（消さない）。
+3. 持ち込む DB と、**同じ環境で同時に作られた台帳** の 2 つをコピーする。`python scripts/backup_sqlite.py backup` は、この 2 つを同じ名前で保存します。
+4. `python manage.py numbering_ledger verify` が「verify 完了」になることを確認する。
+5. 持ち込み元と `DJANGO_SECRET_KEY` が違う場合は「保全記録の署名が一致しません」になります。元の鍵を `DJANGO_SECRET_KEY_FALLBACKS` に一時的に入れて `python manage.py numbering_ledger resign` を実行し、鍵を外します。
+
+照合に失敗した場合、`verify` は食い違う項目の件数と ID、考えられる原因を表示します。組の台帳が手元にあるのに `initialize` で作り直したり、`restore` で合わせたりしないでください（別のデータの台帳には `restore` は使えません）。
+
+ダミーデータを作るスクリプトを別のフォルダーで実行した場合も同じです。そのフォルダーの `db.sqlite3` と `.local/numbering-ledger.json` の両方を持ってきます。
+
 ### 12.6 ユーザーと権限の管理
 
 | 作業 | 方法 |
@@ -606,10 +651,11 @@ python -m pip freeze | Set-Content -Encoding ascii requirements.txt   # 変更�
 | 起動時に「このアプリは SQLite だけに対応しています」 | `DJANGO_DB_ENGINE` に別の DB が設定されている | その環境変数を削除する |
 | 本番設定で起動時に `ImproperlyConfigured` | 必須の環境変数がない、値が不正 | メッセージに出た変数を 5章の表に従って設定する |
 | 開発サーバーでログインしても画面が戻る | `DJANGO_DEBUG` が True でないため Cookie が HTTPS 専用 | `.env` で `DJANGO_DEBUG=True` |
+| 「別のタブや画面でログインし直されたため…」の案内、または「画面が古くなっています」（403） | 同じブラウザーの別のタブ・ウィンドウでログインし直した（CSRF の値が変わった） | 案内の「最新の画面を開く」を押す。複数の利用者を同時に確認する場合は InPrivate ウィンドウや別のブラウザーを使う（7.5）。更新直後に古い表示が残る場合は Ctrl+F5 |
 | 「保存結果を確認できませんでした」 | SQLite のロック待ち（20 秒）を超えた、または一意制約違反 | 画面を開き直して状態を確認し、必要ならやり直す。頻発する場合は長時間の処理（バックアップ・一括処理）と重なっていないか確認する |
 | 「データベースの更新（マイグレーション）が適用されていない」 | コードを更新したが `migrate` していない | `python manage.py migrate` |
 | ログイン画面に一時的に制限中と表示される | 5 回失敗してロック中 | 10 分待つか、`python manage.py axes_reset_username <社員番号>` |
-| 部署登録・社員登録で「保全記録」に関するエラー | 番号保全台帳がない・DB と一致しない | `python manage.py numbering_ledger verify` で確認。新しい環境なら `initialize`、復元後なら 12.5 の手順 |
+| 部署登録・社員登録で「保全記録」に関するエラー、社員番号の候補が表示されない | 番号保全台帳がない・DB と一致しない（DB ファイルだけを入れ替えた場合など） | `python manage.py numbering_ledger verify` で原因を確認。DB を作った直後で台帳がまだない場合だけ `initialize`、DB の入れ替えは組の台帳もコピー（12.5）、バックアップからの復元は 12.5 の手順 |
 | 「初期パスワードの有効期限が切れています」 | 発行から 72 時間を過ぎた | 一般社員は A03 で再発行、業務管理者は `reissue_admin_password` |
 | 月次確定ができない | 月が終わっていない、未完了・審査中の申請がある、照合チェックがない、表示後にデータが変わった | A04 に表示される理由とリンクに従って処理し、画面を開き直して照合をやり直す |
 | CSV を取得できない（出力 ID が失効） | 対象社員の確定解除・再確定 | 新しい出力 ID を発行し、日次・月次を両方取り直す |

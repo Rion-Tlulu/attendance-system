@@ -87,6 +87,8 @@ ADMIN_PAGES = {
     "A05_audit": "/management/audit/",
     "A06_roles": "/management/roles/",
     "A07_departments": "/management/departments/new/",
+    "C02_admin_account": "/management/account/",
+    "C02_admin_guide": "/management/account/guide/",
     "bulk_export": "/management/exports/",
 }
 # ヘッダー右上のログアウトを確認する画面（ログイン後の画面）

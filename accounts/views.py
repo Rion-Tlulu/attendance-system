@@ -154,12 +154,8 @@ class EmployeeLogoutView(LogoutView):
     next_page = reverse_lazy("accounts:login")
 
 
-@never_cache
-@login_required
-@require_GET
-def account_overview(request):
-    """社員本人のアカウント情報を表示する。"""
-    employee = request.user
+def account_context(employee):
+    """アカウント画面に表示する本人の情報（社員画面・管理者画面で共通）。"""
     department = getattr(employee, "department", None)
     department_label = str(department) if department else "未設定"
     is_business_admin = bool(
@@ -174,7 +170,7 @@ def account_overview(request):
             employee.get_full_name() or employee.employee_number
         )
 
-    context = {
+    return {
         "employee_number": employee.employee_number,
         "display_name": display_name,
         "department_label": department_label,
@@ -183,7 +179,14 @@ def account_overview(request):
         "account_active": employee.is_active,
         "password_form": EmployeePasswordChangeForm(user=employee),
     }
-    return render(request, "accounts/overview.html", context)
+
+
+@never_cache
+@login_required
+@require_GET
+def account_overview(request):
+    """社員画面のアカウント情報と使い方を表示する。"""
+    return render(request, "accounts/overview.html", account_context(request.user))
 
 
 @never_cache

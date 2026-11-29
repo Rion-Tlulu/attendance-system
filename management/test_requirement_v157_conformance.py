@@ -91,7 +91,9 @@ class RequirementV157ConformanceTests(_TestCase):
         sidebar = html[html.index('<nav class="side-navigation"'):]
         sidebar = sidebar[:sidebar.index("</nav>")]
         operations = sidebar[sidebar.index("運用メニュー"):]
-        self.assertIn(f'href="{_reverse("accounts:overview")}"', operations)
+        # 管理者画面の C02 は社員画面と別の画面（社員画面の URL へは移動しない）。
+        self.assertIn(f'href="{_reverse("management:account")}"', operations)
+        self.assertNotIn(f'href="{_reverse("accounts:overview")}"', operations)
         self.assertIn("アカウントと使い方", operations)
 
     # ---- 差異6：技術管理用アカウントは有効な業務管理者の人数に含めない ----

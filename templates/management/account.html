@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}管理者のアカウントと使い方 | 勤怠管理{% endblock %}
+
+{% block content %}
+<div class="page">
+    <header class="page-head"><h1><i class="fa-solid fa-gear" aria-hidden="true"></i>管理者のアカウントと使い方</h1></header>
+
+    {% url 'management:password_change' as password_action %}
+    {% include "components/account_cards.html" %}
+
+    <section class="card" aria-labelledby="usage-title">
+        <h2 class="card-title" id="usage-title"><i class="fa-solid fa-book-open" aria-hidden="true"></i>管理者画面の使い方</h2>
+        <div class="usage-list">
+            <details class="accordion">
+                <summary><i class="fa-solid fa-user-plus" aria-hidden="true"></i>社員と部署を登録する</summary>
+                <div class="accordion__body">
+                    <p>新しい部署は「部署登録」で先に登録します。「社員管理」の社員登録で部署を選び、完了画面の社員番号と初期パスワードを、本人確認後に個別に渡します。</p>
+                    <a class="chev-link" href="{% url 'management:guide' %}#employees"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                </div>
+            </details>
+            <details class="accordion">
+                <summary><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>修正申請を確認する</summary>
+                <div class="accordion__body">
+                    <p>「申請一覧」から申請を開き、内容と理由を確認して承認または差戻しをします。自分が対象の申請と、自分が出した申請は、別の管理者が処理します。</p>
+                    <a class="chev-link" href="{% url 'management:guide' %}#review"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                </div>
+            </details>
+            <details class="accordion">
+                <summary><i class="fa-regular fa-calendar-check" aria-hidden="true"></i>月次勤怠を確定して出力する</summary>
+                <div class="accordion__body">
+                    <p>翌月1日以降、「勤怠一覧」で対象の社員を開き、未完了と審査中の申請がないことを確認して「月次確定」を押します。確定後に、同じ出力IDで日次明細と月次集計のCSVを取得します。</p>
+                    <a class="chev-link" href="{% url 'management:guide' %}#closing"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                </div>
+            </details>
+            <details class="accordion">
+                <summary><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>業務管理者の権限を管理する</summary>
+                <div class="accordion__body">
+                    <p>「業務管理者の権限管理」で対象社員と付与・取消を選び、理由を入力して実行します。有効な管理者が2人未満になる取消はできません。</p>
+                    <a class="chev-link" href="{% url 'management:guide' %}#roles"><span>詳しい手順を見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
+                </div>
+            </details>
+            <details class="accordion" id="account-contact">
+                <summary><i class="fa-regular fa-envelope" aria-hidden="true"></i>お問い合わせ</summary>
+                <div class="accordion__body">
+                    <p>管理者画面の操作や不明点は、社内のシステム運用担当者にお問い合わせください。業務管理者の初期パスワードの再発行は、運用担当者が行います。</p>
+                </div>
+            </details>
+        </div>
+        <p class="mt-16"><a class="chev-link" href="{% url 'management:guide' %}"><span>管理者の使い方ガイドをすべて見る</span> <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a></p>
+    </section>
+</div>
+{% endblock %}

@@ -1,6 +1,129 @@
 "use strict";
 
 /* ==============================================
+   画面の中身に対する初期化の登録
+   画面の移動は navigate.js が本文を差し替えて行う（文書は読み直さない）。
+   本文の要素を扱う処理は appPage.onLoad に登録すると、最初の表示と差し替えのたびに実行される。
+   受け取る signal は画面を離れるときに中止されるので、タイマーなどの後片付けに使う。
+   ヘッダーや document に一度だけ付ける処理は、これまで通り DOMContentLoaded に書く。
+============================================== */
+window.appPage = (() => {
+  const initializers = [];
+  let controller = null;
+  function start() {
+    controller = new AbortController();
+    const { signal } = controller;
+    initializers.forEach((init) => {
+      // 1つの初期化が失敗しても、残りの画面操作は使えるようにする。
+      try { init(signal); } catch (error) { console.error(error); }
+    });
+  }
+  function stop() {
+    controller?.abort();
+    controller = null;
+  }
+  document.addEventListener("DOMContentLoaded", start, { once: true });
+  return { onLoad(init) { initializers.push(init); }, start, stop };
+})();
+
+/* ==============================================
+   CSRF トークンが古くなった画面の扱い
+   ログインすると Django は CSRF の値を作り直す。Cookie は同じブラウザーの全タブで共有されるため、
+   別のタブやウィンドウでログインし直すと、開いていた画面のトークンが合わなくなる（送信すると 403）。
+   - ログアウト・ログイン（data-session-form）：利用者の意図が明らかなので、送信の直前に
+     現在の値へ合わせる。Cookie は別のサイトから読めないため、CSRF の保護は変わらない。
+   - 打刻・申請・承認など：送信を止めて、最新の画面を開くよう案内する。値だけを合わせると、
+     別の利用者に切り替わった後で、その利用者の操作として記録されるおそれがあるため。
+   - 画面内のどれか1つでも現在の値と合う場合は、画面は最新で、「戻る」でブラウザーが
+     一部の入力欄に以前の値を復元しただけなので、合わない欄を現在の値にする。
+============================================== */
+(() => {
+  // Django の CSRF トークンで使う文字（django.middleware.csrf.CSRF_ALLOWED_CHARS と同じ並び）。
+  const CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const FIELD = 'input[name="csrfmiddlewaretoken"]';
+
+  function cookieSecret() {
+    const match = /(?:^|;\s*)csrftoken=([A-Za-z0-9]{32})(?:;|$)/.exec(document.cookie);
+    return match ? match[1] : "";
+  }
+
+  // フォームの値（64文字は「マスク＋暗号化した値」、32文字はそのままの値）から元の値を得る。
+  function secretOf(token) {
+    if (token.length === 32) return token;
+    if (token.length !== 64) return "";
+    return [...token.slice(32)].map((char, index) => (
+      CHARS[(CHARS.indexOf(char) - CHARS.indexOf(token[index]) + CHARS.length) % CHARS.length]
+    )).join("");
+  }
+
+  const fields = () => [...document.querySelectorAll(FIELD)];
+  const matches = (field, secret) => secretOf(field.value) === secret;
+  const isOutdated = (secret) => {
+    const list = fields();
+    return list.length > 0 && !list.some((field) => matches(field, secret));
+  };
+
+  function showNotice() {
+    let notice = document.querySelector("[data-stale-session]");
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.className = "notice-box notice-box--warning stale-session-notice";
+      notice.setAttribute("data-stale-session", "");
+      notice.setAttribute("role", "alert");
+      notice.tabIndex = -1;
+      const body = document.createElement("div");
+      const text = document.createElement("p");
+      text.textContent = "別のタブや画面でログインし直されたため、この画面は古くなっています。"
+        + "この画面からは送信できません。入力中の内容がある場合は控えてから、最新の画面を開いてください。";
+      const link = document.createElement("a");
+      link.className = "btn btn--sm";
+      link.href = "/";
+      link.textContent = "最新の画面を開く";
+      body.append(text, link);
+      notice.append(body);
+      document.getElementById("main-content")?.prepend(notice);
+    }
+    return notice;
+  }
+
+  // 画面に戻ったとき・差し替えたときに、古くなっていないかを確認する。
+  function refresh() {
+    if (!document.body.hasAttribute("data-authenticated-page")) return;
+    const secret = cookieSecret();
+    if (!secret) return;
+    if (isOutdated(secret)) {
+      showNotice();
+      return;
+    }
+    fields().forEach((field) => { if (!matches(field, secret)) field.value = secret; });
+    document.querySelector("[data-stale-session]")?.remove();
+  }
+
+  // 各フォームの処理（二重送信の防止・画面の差し替え）より先に確認する。
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if ((form.getAttribute("method") || "get").toLowerCase() !== "post") return;
+    const field = form.querySelector(FIELD);
+    const secret = cookieSecret();
+    if (!field || !secret || matches(field, secret)) return;
+    if (form.hasAttribute("data-session-form") || !isOutdated(secret)) {
+      field.value = secret;
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    showNotice().focus();
+  }, true);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refresh();
+  });
+  window.addEventListener("focus", refresh);
+  window.addEventListener("pageshow", refresh);
+  window.appPage.onLoad(refresh);
+})();
+
+/* ==============================================
    スマートフォン：ヘッダーの「メニュー」で同じ階層を開く
 ============================================== */
 document.addEventListener("DOMContentLoaded", () => {
@@ -9,10 +132,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const backdrop = document.querySelector(".app-side-backdrop");
   if (!toggle || !side) return;
   const mobile = window.matchMedia("(max-width: 860px)");
-  const background = [...document.querySelectorAll(".app-content, .app-topbar")];
 
   function setInert(value) {
-    background.forEach((node) => { node.inert = value; });
+    // 本文は画面の移動で差し替わるため、その都度探す。
+    document.querySelectorAll(".app-content, .app-topbar").forEach((node) => { node.inert = value; });
   }
 
   function close(returnFocus = true) {
@@ -63,9 +186,34 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 /* ==============================================
-   入力エラーの要約（エラー項目へのリンク）
+   PC・横向きタブレット：左メニューの折りたたみ
+   状態は Cookie に記録し、サーバーが最初の表示から反映する（開いた状態が一瞬見えないようにする）。
+   画面の移動（navigate.js）ではメニューの枠を残すので、状態はそのまま保たれる。
 ============================================== */
 document.addEventListener("DOMContentLoaded", () => {
+  const button = document.querySelector(".app-side__collapse");
+  const frame = document.querySelector(".app-frame");
+  if (!button || !frame) return;
+  const icon = button.querySelector("i");
+  const prefix = button.querySelector(".app-side__collapse-prefix");
+  const action = button.querySelector(".app-side__collapse-action");
+
+  button.addEventListener("click", () => {
+    const collapsed = frame.classList.toggle("app-frame--side-collapsed");
+    button.setAttribute("aria-expanded", String(!collapsed));
+    icon.className = collapsed ? "fa-solid fa-angles-right" : "fa-solid fa-angles-left";
+    // 閉じた状態は細い帯になるため「開く」だけを表示する（読み上げ名は「メニューを開く」）。
+    prefix.classList.toggle("visually-hidden", collapsed);
+    action.textContent = collapsed ? "開く" : "閉じる";
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `side_menu=${collapsed ? "collapsed" : "open"}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+  });
+});
+
+/* ==============================================
+   入力エラーの要約（エラー項目へのリンク）
+============================================== */
+window.appPage.onLoad(() => {
   document.querySelectorAll("form").forEach((form) => {
     const errors = [...form.querySelectorAll("ul.errorlist")];
     if (!errors.length) return;
@@ -107,7 +255,7 @@ document.addEventListener("DOMContentLoaded", () => {
 /* ==============================================
    パスワードの「表示する／隠す」
 ============================================== */
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad(() => {
   document.querySelectorAll("[data-toggle-password]").forEach((button) => {
     const input = document.getElementById(button.dataset.togglePassword);
     if (!input) return;
@@ -138,7 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
 /* ==============================================
    E06 業務管理者の権限管理：変更内容の確認
 ============================================== */
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad(() => {
   const form = document.getElementById("reference-role-form");
   if (!form) return;
   const preview = document.querySelector("[data-role-preview]");
@@ -166,7 +314,7 @@ document.addEventListener("DOMContentLoaded", () => {
 /* ==============================================
    E01 打刻：時計表示と二重送信防止
 ============================================== */
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad((signal) => {
   const element = document.getElementById("e01-current-time");
   if (element) {
     const initialTime = Date.parse(element.dataset.serverTime);
@@ -178,7 +326,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const update = () => { element.textContent = formatter.format(new Date(initialTime + performance.now() - startedAt)); };
       update();
       const interval = setInterval(update, 1000);
-      window.addEventListener("pagehide", () => clearInterval(interval), { once: true });
+      window.addEventListener("pagehide", () => clearInterval(interval), { once: true, signal });
+      signal.addEventListener("abort", () => clearInterval(interval), { once: true });
     }
   }
 
@@ -204,15 +353,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
 document.addEventListener("DOMContentLoaded", () => {
   // 履歴キャッシュから表示される前に、セッションをサーバーで再確認する。
+  // 画面全体を消すと移動時に白い画面が見えるおそれがあるため、
+  // 本人の情報を含む範囲だけを隠し、ヘッダーとメニューの枠は残す（app.css の .is-stale）。
   if (document.body.hasAttribute("data-authenticated-page")) {
     window.addEventListener("pagehide", (event) => {
-      if (event.persisted) document.body.hidden = true;
+      if (event.persisted) document.body.classList.add("is-stale");
     });
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) window.location.reload();
     });
   }
+});
 
+window.appPage.onLoad(() => {
   document.querySelectorAll("[data-credential-issue-form]").forEach((form) => {
     const submit = form.querySelector("[data-credential-issue-submit]");
     const status = form.querySelector("[data-credential-issue-status]");
@@ -255,14 +408,14 @@ function initOpCard(card) {
   apply(false);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad(() => {
   document.querySelectorAll("[data-op-card]").forEach(initOpCard);
 });
 
 /* ==============================================
    E03・代理申請：休憩の追加
 ============================================== */
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad(() => {
   const addButton = document.querySelector("[data-e03-add-break]");
   const list = document.getElementById("e03-break-form-list");
   const template = document.getElementById("e03-empty-break-template");
@@ -300,7 +453,7 @@ document.addEventListener("DOMContentLoaded", () => {
    F11 勤怠グラフ（E02 / A01 / A04 共通）
 ============================================== */
 (() => {
-  function initF11Chart(root) {
+  function initF11Chart(root, signal) {
     const showButton = root.querySelector("[data-f11-show]");
     const hideButton = root.querySelector("[data-f11-hide]");
     const table = root.querySelector("[data-f11-table]");
@@ -429,6 +582,11 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
+    signal.addEventListener("abort", () => {
+      instance?.destroy();
+      instance = null;
+    }, { once: true });
+
     showButton.addEventListener("click", () => displayGraph(true));
     hideButton?.addEventListener("click", () => {
       clearNotice();
@@ -439,15 +597,9 @@ document.addEventListener("DOMContentLoaded", () => {
     else displayTable();
   }
 
-  function initialize() {
-    document.querySelectorAll("[data-f11-chart]").forEach(initF11Chart);
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initialize, { once: true });
-  } else {
-    initialize();
-  }
+  window.appPage.onLoad((signal) => {
+    document.querySelectorAll("[data-f11-chart]").forEach((root) => initF11Chart(root, signal));
+  });
 })();
 
 /* ==============================================
@@ -472,13 +624,13 @@ document.addEventListener("DOMContentLoaded", () => {
     if (link) openTarget(link.getAttribute("href"));
   });
   window.addEventListener("hashchange", () => openTarget(window.location.hash));
-  document.addEventListener("DOMContentLoaded", () => openTarget(window.location.hash));
+  window.appPage.onLoad(() => openTarget(window.location.hash));
 })();
 
 /* ==============================================
    A07 部署登録：最初の社員番号の例
 ============================================== */
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad(() => {
   document.querySelectorAll("[data-code-example-for]").forEach((box) => {
     const select = document.getElementById(box.dataset.codeExampleFor);
     const output = box.querySelector("output");
@@ -493,7 +645,7 @@ document.addEventListener("DOMContentLoaded", () => {
    E02・A04：日別詳細から戻ったとき、同じ日付の行へ移動する（04章）
    PC は表の行、スマートフォンはカードのうち、表示中のものへ移動する。
 ============================================== */
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad(() => {
   const match = /^#day-(\d{4}-\d{2}-\d{2})$/.exec(window.location.hash);
   if (!match) return;
   const candidates = [...document.querySelectorAll(`[data-day-anchor="${match[1]}"]`)];
@@ -526,7 +678,7 @@ document.addEventListener("click", (event) => {
 
 /* ==============================================
    画面遷移（app.css の @view-transition）を、ブラウザーが中止した場合の扱い
-   画面サイズの変更などで遷移が中止されると、ブラウザーが作る ViewTransition の
+   フォームの送信など、文書を読み直す移動で使う。画面サイズの変更などで遷移が中止されると、ブラウザーが作る ViewTransition の
    Promise が失敗し、未処理のエラーとして記録される。表示・操作には影響しないため、
    中止を正常な結果として扱い、障害調査のじゃまになるエラー記録を残さない。
 ============================================== */

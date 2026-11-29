@@ -7,8 +7,8 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 
 from management.numbering_ledger import (
-    NumberingLedgerError, export_snapshot, reconcile_pending,
-    resign_snapshot, restore_departments, verify_snapshot,
+    NumberingLedgerError, NumberingLedgerMismatch, describe_mismatch, export_snapshot,
+    reconcile_pending, resign_snapshot, restore_departments, verify_snapshot,
 )
 
 
@@ -51,6 +51,11 @@ class Command(BaseCommand):
                 payload = reconcile_pending(
                     path=path, actor=actor, reason=options["reason"] or "",
                 )
+        except NumberingLedgerMismatch as exc:
+            self.stderr.write(f"保全記録：{path}")
+            for line in describe_mismatch(exc.expected, exc.actual):
+                self.stderr.write(line)
+            raise CommandError(str(exc)) from exc
         except NumberingLedgerError as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write(self.style.SUCCESS(

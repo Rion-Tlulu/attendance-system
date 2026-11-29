@@ -9,11 +9,14 @@
 
 import tempfile
 import uuid
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -229,6 +232,62 @@ class NumberingLedgerTests(TestCase):
                 reconcile_pending(path=self.path, actor=self.manager,
                                   reason="発行済み社員番号をDBと照合して再開")
             verify_snapshot(self.path)
+
+
+class NumberingLedgerMismatchReportTests(TestCase):
+    """照合に失敗した場合、照合コマンドが食い違いの内容と考えられる原因を表示する。"""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "ledger.json"
+        self.department = Department.objects.create(name="秘密の部署名", code=1)
+        export_snapshot(self.path)
+        self.saved_bytes = self.path.read_bytes()
+
+    def _verify(self):
+        stderr = StringIO()
+        with self.assertRaisesRegex(CommandError, "一致しません"):
+            call_command("numbering_ledger", "verify", path=str(self.path), stderr=stderr)
+        report = stderr.getvalue()
+        # 部署名などの内容は表示せず、保全記録も書き換えない。
+        self.assertNotIn("秘密の部署名", report)
+        self.assertNotIn("別の名前", report)
+        self.assertEqual(self.path.read_bytes(), self.saved_bytes)
+        return report
+
+    def test_replaced_database_is_reported_as_another_database(self):
+        """同じ ID で内容が違う（DB だけを入れ替えた）場合は、組の保全記録への置き換えを案内する。"""
+        Department.objects.filter(pk=self.department.pk).update(name="別の名前")
+        report = self._verify()
+        self.assertIn(f"内容違い 1件（ID {self.department.pk}）", report)
+        self.assertIn("別のデータの DB", report)
+        self.assertIn("DB ファイルだけを入れ替えた", report)
+
+    def test_older_database_is_reported(self):
+        self.department.delete()
+        report = self._verify()
+        self.assertIn("保全記録だけ 1件", report)
+        self.assertIn("DB が保全記録より古い", report)
+
+    def test_older_ledger_is_reported(self):
+        added = Department.objects.create(name="追加部署", code=2)
+        report = self._verify()
+        self.assertIn(f"DBだけ 1件（ID {added.pk}）", report)
+        self.assertIn("保全記録が DB より古い", report)
+
+    def test_web_message_does_not_include_details(self):
+        """画面に出すメッセージは従来の1文のままにする。"""
+        Department.objects.filter(pk=self.department.pk).update(name="別の名前")
+        with override_settings(NUMBERING_LEDGER_PATH=self.path), patch(
+            "management.numbering_ledger._test_database", return_value=False
+        ):
+            with self.assertRaises(ValidationError) as caught:
+                require_numbering_ready()
+        self.assertEqual(
+            caught.exception.messages,
+            ["部署・番号の保全記録とDBが一致しません。復元照合まで採番を停止します。"],
+        )
 
 
 class NumberingLedgerKeyRotationTests(TestCase):

@@ -31,7 +31,9 @@ MANAGEMENT_MENU = [
     ]),
     ("運用メニュー", "fa-solid fa-clock-rotate-left", [
         ("操作履歴", "management:audit_history", {"management:audit_history", "management:audit_detail"}, "fa-regular fa-file-lines"),
-        ("アカウントと使い方", "accounts:overview", set(), "fa-regular fa-circle-question"),
+        ("アカウントと使い方", "management:account", {
+            "management:account", "management:guide", "management:password_change",
+        }, "fa-regular fa-circle-question"),
     ]),
 ]
 

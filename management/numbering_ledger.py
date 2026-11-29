@@ -21,6 +21,81 @@ class NumberingLedgerError(Exception):
     pass
 
 
+class NumberingLedgerMismatch(NumberingLedgerError):
+    """保全記録と DB の内容が違う。原因を調べられるように、比較した両方の内容を持つ。"""
+
+    def __init__(self, message, *, expected, actual):
+        super().__init__(message)
+        self.expected = expected
+        self.actual = actual
+
+
+_SECTION_LABELS = {
+    "departments": "部署",
+    "registrations": "部署登録の結果",
+    "numbers": "発行済みの社員番号",
+    "operations": "社員の採番操作の結果",
+    "department_audits": "部署登録の操作履歴",
+}
+
+
+def describe_mismatch(expected, actual):
+    """保全記録（expected）と DB（actual）の違いと、考えられる原因・次の対処を行の一覧で返す。
+
+    運用担当が照合コマンドで原因を切り分けるためのもの。件数と ID だけを返し、
+    氏名・社員番号などの内容は含めない。
+    """
+    lines = []
+    ledger_only = db_only = changed = 0
+    for key, label in _SECTION_LABELS.items():
+        saved = {row["id"]: row for row in expected.get(key, [])}
+        current = {row["id"]: row for row in actual.get(key, [])}
+        missing = sorted(saved.keys() - current.keys())
+        extra = sorted(current.keys() - saved.keys())
+        different = sorted(i for i in saved.keys() & current.keys() if saved[i] != current[i])
+        if not (missing or extra or different):
+            continue
+        ledger_only += len(missing)
+        db_only += len(extra)
+        changed += len(different)
+        parts = [
+            f"{name} {len(ids)}件（ID {', '.join(map(str, ids[:5]))}{' ほか' if len(ids) > 5 else ''}）"
+            for name, ids in (("保全記録だけ", missing), ("DBだけ", extra), ("内容違い", different))
+            if ids
+        ]
+        lines.append(f"- {label}：保全記録 {len(saved)}件・DB {len(current)}件／" + "、".join(parts))
+
+    if expected.get("pending"):
+        lines.append(
+            "考えられる原因：登録の途中で処理が止まり、保留中の操作が残っています。"
+            "登録の結果を確認して numbering_ledger reconcile を実行してください（README 12.5）。"
+        )
+    elif changed:
+        lines.append(
+            "考えられる原因：同じ ID の内容が違うため、この保全記録は別のデータの DB のものです。"
+            "DB ファイルだけを入れ替えた（別の環境の DB やダミーデータを持ち込んだ）場合は、"
+            "その DB と同時に作られた保全記録も合わせて置き換えてください。"
+            "いまの保全記録は削除せず、元の DB と組で保管します（README 12.5・14章）。"
+        )
+    elif ledger_only and not db_only:
+        lines.append(
+            "考えられる原因：DB が保全記録より古い状態です（バックアップから復元した場合など）。"
+            "numbering_ledger restore を使う手順を確認してください（README 12.5）。"
+        )
+    elif db_only and not ledger_only:
+        lines.append(
+            "考えられる原因：保全記録が DB より古い状態です。DB と同じ時点の保全記録がないか"
+            "確認してください（README 12.5）。"
+        )
+    else:
+        lines.append(
+            "考えられる原因：DB と保全記録の時点や環境が違います。DB と組の保全記録を確認してください"
+            "（README 12.5・14章）。"
+        )
+    lines.append("照合できるまで採番は停止したままです。保全記録を作り直して合わせることはしないでください。")
+    return lines
+
+
 def _rows(model, *fields):
     queryset = model.objects if hasattr(model, "objects") else model
     # values_list は指定した列と同じ数の値を返すため、strict=True で数の不一致を検出する。
@@ -170,7 +245,10 @@ def verify_snapshot(path=None):
         expected = _read_locked(path)
         actual = current_snapshot()
     if expected != actual:
-        raise NumberingLedgerError("部署・番号の保全記録とDBが一致しません。復元照合まで採番を停止します。")
+        raise NumberingLedgerMismatch(
+            "部署・番号の保全記録とDBが一致しません。復元照合まで採番を停止します。",
+            expected=expected, actual=actual,
+        )
     return expected
 
 

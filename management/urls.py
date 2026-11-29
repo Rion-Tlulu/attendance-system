@@ -9,6 +9,7 @@ from . import proxy_corrections
 from . import export_batches
 from . import role_views
 from . import department_views
+from . import account_views
 
 app_name = "management"
 
@@ -17,6 +18,14 @@ urlpatterns = [
         "",
         views.home,
         name="home",
+    ),
+    # 管理者画面のアカウントと使い方
+    path("account/", account_views.account, name="account"),
+    path("account/guide/", account_views.guide, name="guide"),
+    path(
+        "account/password/",
+        account_views.ManagementPasswordChangeView.as_view(),
+        name="password_change",
     ),
     # 管理者勤怠一覧
     path(

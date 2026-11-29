@@ -70,17 +70,23 @@
         </button>
 
         {# 04・05・21章：文字付きの「ログアウト」をヘッダー右上に常時表示する（狭い画面でもメニュー内に隠さない）。 #}
-        <form method="post" action="{% url 'accounts:logout' %}" class="topbar-logout topbar-logout--app">{% csrf_token %}
+        <form method="post" action="{% url 'accounts:logout' %}" class="topbar-logout topbar-logout--app" data-session-form>{% csrf_token %}
             <button type="submit" class="topbar-logout__button"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> <span>ログアウト</span></button>
         </form>
     </div>
 </header>
 
-<div class="app-frame">
+{# 左メニューの開閉は Cookie で記録し、最初の表示から反映する（app.js）。861px 未満では使わない。 #}
+<div class="app-frame{% if request.COOKIES.side_menu == "collapsed" %} app-frame--side-collapsed{% endif %}">
     <aside id="app-side" class="app-side" aria-label="アプリのメニュー">
         <div class="app-side__inner">
             <div class="app-side__top">
                 <button type="button" class="app-side__close" data-side-close><i class="fa-solid fa-xmark" aria-hidden="true"></i> 閉じる</button>
+                {% if request.COOKIES.side_menu == "collapsed" %}
+                <button type="button" class="app-side__collapse" aria-controls="side-navigation" aria-expanded="false"><i class="fa-solid fa-angles-right" aria-hidden="true"></i><span><span class="app-side__collapse-prefix visually-hidden">メニューを</span><span class="app-side__collapse-action">開く</span></span></button>
+                {% else %}
+                <button type="button" class="app-side__collapse" aria-controls="side-navigation" aria-expanded="true"><i class="fa-solid fa-angles-left" aria-hidden="true"></i><span><span class="app-side__collapse-prefix">メニューを</span><span class="app-side__collapse-action">閉じる</span></span></button>
+                {% endif %}
             </div>
             {% include "components/sidebar.html" %}
         </div>
@@ -96,7 +102,7 @@
         <a class="topbar-link topbar-link--plain topbar-auth-link" href="#contact">問い合わせ先</a>
     </div>
     <div class="topbar-actions">
-        <form method="post" action="{% url 'accounts:logout' %}" class="topbar-logout">{% csrf_token %}
+        <form method="post" action="{% url 'accounts:logout' %}" class="topbar-logout" data-session-form>{% csrf_token %}
             <button type="submit">ログアウト</button>
         </form>
     </div>
@@ -147,6 +153,7 @@
 
 <script src="{% static 'js/app.js' %}" defer></script>
 <script src="{% static 'js/notifications.js' %}" defer></script>
+<script src="{% static 'js/navigate.js' %}" defer></script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

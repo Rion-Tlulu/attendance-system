@@ -19,6 +19,31 @@ def _without_comments(css):
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
 
+def _layout_declarations(css, properties):
+    """CSS を上から順に読み、(@media の条件, セレクター, プロパティ, 値) を返す。"""
+    at_rules = []
+    for match in re.finditer(r"([^{}]*)\{|\}", css):
+        if match.group(0) == "}":
+            if at_rules:
+                at_rules.pop()
+            continue
+        head = match.group(1).split(";")[-1].strip()
+        if head.startswith("@"):
+            at_rules.append(head)
+            continue
+        body = css[match.end():css.index("}", match.end())]
+        media = " ".join(rule for rule in at_rules if rule.startswith("@media"))
+        # 宣言の終わりの "}" で pop されないよう、開いた通常のルールも積んでおく。
+        at_rules.append(head)
+        for declaration in body.split(";"):
+            if ":" not in declaration:
+                continue
+            prop, value = (part.strip() for part in declaration.split(":", 1))
+            if prop in properties:
+                for selector in re.split(r",(?![^()]*\))", head):
+                    yield media, " ".join(selector.split()), prop, value
+
+
 class StaticCssRulesTests(SimpleTestCase):
     def test_no_important_declarations(self):
         for path in CSS_DIR.glob("*.css"):
@@ -49,6 +74,53 @@ class StaticCssRulesTests(SimpleTestCase):
                 if "{#" in line:
                     with self.subTest(template=str(template.relative_to(TEMPLATES_DIR)), line=number):
                         self.assertIn("#}", line[line.index("{#"):])
+
+    def test_responsive_layout_is_not_cancelled_by_a_later_base_rule(self):
+        """画面幅向けのレイアウト指定が、後ろに書いた無条件の指定に打ち消されていないこと。
+
+        同じセレクターの指定は後に書いた方が勝つため、画面幅向け（@media の幅条件）より後ろに
+        無条件の指定を書くと、スマートフォンでも PC 用の列の指定になって画面が崩れる。
+        後ろで画面幅向けの指定を書き直している場合は問題ない。
+        """
+        css = _without_comments((CSS_DIR / "app.css").read_text(encoding="utf-8"))
+        layout = ("grid-template-columns", "grid-template-areas", "flex-direction", "display")
+        declarations = list(_layout_declarations(css, layout))
+        self.assertGreater(len(declarations), 100)
+        for index, (media, selector, prop, value) in enumerate(declarations):
+            if "width" not in media:
+                continue
+            later = declarations[index + 1:]
+            for position, (media2, selector2, prop2, value2) in enumerate(later):
+                if media2 or (selector2, prop2) != (selector, prop) or value2 == value:
+                    continue
+                restated = any(
+                    item[0] == media and item[1:3] == (selector, prop)
+                    for item in later[position + 1:]
+                )
+                with self.subTest(media=media, selector=selector, property=prop):
+                    self.assertTrue(restated, f"{selector} の {prop} が後ろの指定に打ち消されます")
+
+    def test_page_scripts_load_after_app_js(self):
+        """appPage を使う画面ごとのスクリプトは extra_js に置く（app.js より後に実行するため）。
+
+        本文（content）内に書くと app.js より先に実行され、初期化が登録できずにエラーになる。
+        """
+        users = [
+            path.name for path in (Path(settings.BASE_DIR) / "static" / "js").glob("*.js")
+            if path.name != "app.js" and "appPage.onLoad" in path.read_text(encoding="utf-8")
+        ]
+        self.assertIn("employee-number.js", users)
+        for template in TEMPLATES_DIR.rglob("*.html"):
+            if template.name == "base.html":
+                continue
+            source = template.read_text(encoding="utf-8")
+            for name in users:
+                if f"js/{name}" not in source:
+                    continue
+                with self.subTest(template=str(template.relative_to(TEMPLATES_DIR)), script=name):
+                    start = source.index("{% block extra_js %}")
+                    end = source.index("{% endblock %}", start)
+                    self.assertIn(f"js/{name}", source[start:end])
 
     def test_motion_is_declared_only_for_users_without_reduced_motion_preference(self):
         css = _without_comments((CSS_DIR / "app.css").read_text(encoding="utf-8"))

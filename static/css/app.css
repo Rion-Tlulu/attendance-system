@@ -12,7 +12,10 @@
    - 見た目を変える場合は、まず第2部に同じセレクターがないか検索する（第2部が優先される）。
    - 色は :root の変数（--green-800 など）で指定する。文字と背景のコントラストは
      WCAG 2.2 AA（通常文字 4.5:1 以上）を保つ（要件定義書 10章）。
-   - 画面幅の区切りは 380・400・600・860・1180px。
+   - 主な画面幅の区切りは 400・600・860・1180px。個別の調整で 360・380・1365・1440・1500px も使う。
+     860px 以下はメニューが引き出し式、600px 以下は表の多くがカード表示になる。
+   - 画面幅向け（@media）の指定は、同じセレクターの無条件の指定より後に書く。前に書くと打ち消される
+     （第2部より後の「画面幅ごとの調整」にまとめて書くと安全。config/test_static_assets.py がレイアウトの指定を確認する）。
    - !important は使わない。後のルールや詳細度の高いルールに勝たせたい場合は、
      同じクラスを重ねて詳細度を上げた別ルールにする（例：[hidden][hidden]、.month-field.month-field）。
      重ねる数は、同じ要素に同じプロパティを指定する他のルールに勝つ最小の数にしている。
@@ -5041,7 +5044,6 @@ textarea {
 
 @media (max-width: 1180px) {
 
-  .directory-layout,
   .link-cards {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -5720,9 +5722,90 @@ textarea {
 
 /* ==========================================================================
    画面遷移：白い画面を挟まずに切り替える
-   ページ間の切替（View Transitions）を有効にし、新しい画面の描画準備ができるまで
-   前の画面を表示したまま、アニメーションなしで即座に切り替える（Chrome・Edge・Safari）。
+   リンク・検索・戻る／進むは navigate.js が本文を差し替える（文書を読み直さない）。
+   打刻や申請の送信など文書を読み直す移動では、ページ間の切替（View Transitions）を使い、
+   新しい画面の描画準備ができるまで前の画面を表示したまま、アニメーションなしで切り替える
+   （対応するブラウザーだけ）。
    ========================================================================== */
+
+/* 画面の取得に時間がかかるときに、上端へ表示する進行中の線 */
+.route-progress {
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 3px;
+  background: var(--focus);
+}
+
+.route-progress[hidden] {
+  display: none;
+}
+
+/* 別のタブでログインし直され、画面が古くなったときの案内（app.js）。スクロールしても見えるようにする。 */
+.stale-session-notice {
+  position: sticky;
+  z-index: 20;
+  top: calc(var(--header-height) + 8px);
+}
+
+/* 左メニューの折りたたみ（861px 以上。860px 以下は引き出し式のメニュー） */
+.app-side__collapse {
+  display: none;
+}
+
+@media (min-width: 861px) {
+  .app-side__collapse {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 40px;
+    margin-bottom: 6px;
+    padding: 4px 8px;
+    border: 1px solid #c4d4b8;
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.3;
+    cursor: pointer;
+  }
+
+  .app-side__collapse:hover {
+    border-color: var(--green-800);
+  }
+
+  .app-frame.app-frame--side-collapsed {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+
+  .app-frame--side-collapsed .side-navigation {
+    display: none;
+  }
+
+  .app-frame--side-collapsed .app-side__inner {
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+
+  .app-frame--side-collapsed .app-side__collapse {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 56px;
+    padding: 6px 0;
+  }
+}
+
+/* ブラウザーの履歴キャッシュに残る画面では、本人の情報を表示しない（app.js） */
+.is-stale .app-content,
+.is-stale .auth-content,
+.is-stale .topbar-user,
+.is-stale .notification-panel {
+  visibility: hidden;
+}
 
 @view-transition {
   navigation: auto;
@@ -6626,4 +6709,360 @@ select {
 
 .page-head>div:has(> .back-link)>.back-link {
   margin: 0;
+}
+
+/* ==========================================================================
+   画面幅ごとの調整（このファイルの末尾に置き、上の無条件の指定より優先させる）
+   画面幅向けの指定を、同じセレクターの無条件の指定より前に書くと打ち消される。
+   config/test_static_assets.py が、レイアウトの指定についてこの順序を確認する。
+   ========================================================================== */
+
+/* 日本語の折り返し：見出し・項目名・ボタンなどの短い文字は、語や文節の途中で改行しない。
+   長い説明文は行の右端まで詰め、最後の行に1〜2文字だけを残さない。
+   対応していないブラウザーでは、この指定は無視されて通常の折り返しになる。 */
+body {
+  line-break: strict;
+}
+
+h1,
+h2,
+h3,
+summary,
+summary span,
+label,
+th,
+dt,
+button,
+.btn,
+.chev-link,
+.table-link,
+.text-link,
+.back-link,
+.kv__label,
+.kv__value,
+.request-item__name,
+.link-card__body,
+.csv-state,
+.diff-table__head {
+  word-break: auto-phrase;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+h1,
+h2,
+h3,
+summary {
+  text-wrap: balance;
+}
+
+/* ボタン・ヘッダーの操作名・短い見出しは、1〜2文字ずつに分けない */
+.app-notification-link,
+.topbar-switch,
+.pagination a,
+.pagination span,
+.person-card .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  /* A04 の見出し：氏名の欄と3つの数値を縦に並べる */
+  .summary-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A03：社員一覧と登録の案内を縦に並べる */
+  .directory-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  /* 指で押しやすい入力欄の高さ */
+  input[type="text"],
+  input[type="password"],
+  input[type="search"],
+  input[type="email"],
+  input[type="number"],
+  input[type="date"],
+  input[type="datetime-local"],
+  input[type="month"],
+  input[type="tel"],
+  input:not([type]),
+  select {
+    min-height: 44px;
+  }
+}
+
+/* 打刻ホームの時計（PC） */
+.clock-card__time {
+  font-size: clamp(40px, 4.2vw, 54px);
+}
+
+/* 表の外へ、見えない読み上げ用の文字がはみ出して、ページ全体が横に動かないようにする */
+.table-wrap {
+  position: relative;
+}
+
+/* 氏名と、数値＋単位は途中で改行しない */
+.name-cell strong,
+.summary-hero__stats dd {
+  white-space: nowrap;
+}
+
+.radio-row label {
+  white-space: nowrap;
+}
+
+/* タブレット・ノート PC：表の左右の余白を詰めて、横スクロールせずに列が見えるようにする。
+   列の見出しは、長い場合に文節の区切りで2行にする。 */
+@media (max-width: 1440px) {
+  .data-table th,
+  .data-table td {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .data-table thead th,
+  .month-panels #monthly-records .data-table thead th {
+    white-space: normal;
+  }
+
+  .month-panels #monthly-records .data-table th,
+  .month-panels #monthly-records .data-table td {
+    padding-right: 5px;
+    padding-left: 5px;
+    font-size: 15px;
+  }
+}
+
+/* A04：ノート PC の幅では、日別勤怠一覧の列を広く取る */
+@media (min-width: 1181px) and (max-width: 1500px) {
+  .month-panels {
+    grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr);
+  }
+
+  /* 左の列が狭いので、確定前の確認の3項目は1行ずつ「項目名　件数」で並べる */
+  .month-panels .check-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .month-panels .check-strip>div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    justify-items: start;
+    padding: 2px 12px;
+  }
+
+  .month-panels .check-strip>div+div {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+/* スマートフォン：本文は 16px のまま、見出しと集計の数値を小さくし、左右の余白を詰める */
+@media (max-width: 600px) {
+  .app-content {
+    padding: 12px 12px 24px;
+  }
+
+  .card {
+    padding: 12px;
+  }
+
+  .card--flush {
+    padding: 0;
+  }
+
+  .page-head h1 {
+    font-size: 21px;
+  }
+
+  .page-head h1>i {
+    font-size: 19px;
+  }
+
+  .mini-stats dd,
+  .mini-stats>div>dd {
+    font-size: 22px;
+  }
+
+  .stat-card__value {
+    font-size: 24px;
+  }
+
+  .summary-hero__stats dd {
+    font-size: 22px;
+  }
+
+  .clock-card__time {
+    font-size: 36px;
+  }
+
+  .record-card__grid>div {
+    gap: 8px;
+    padding: 9px 10px;
+  }
+
+  .record-card__grid dd {
+    font-size: 16px;
+  }
+
+  .record-list>dt,
+  .record-list>dd {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  /* 修正申請の選択肢（変更しない・変更・取消）は、入りきらない場合に折り返す */
+  .op-radios {
+    flex-wrap: wrap;
+  }
+
+  /* 説明の開閉は、開閉の印の分を除いた幅いっぱいを見出しに使う */
+  .usage-list .accordion>summary {
+    gap: 10px;
+  }
+}
+
+/* 小さいスマートフォン（幅 400px 以下） */
+@media (max-width: 400px) {
+  /* 勤怠カードは1列にして、時刻や実働時間が切れないようにする */
+  .record-card__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .record-card__grid>div:nth-child(even) {
+    border-left: 0;
+  }
+
+  .record-card__grid dt {
+    min-width: 4em;
+  }
+
+  /* 社員のカードは、操作ボタンを情報の下に置く */
+  .person-card {
+    flex-wrap: wrap;
+  }
+
+  /* 項目名と値は上下に並べる */
+  .kv-table {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-topbar .brand,
+  .app-topbar .brand:hover {
+    font-size: 16px;
+  }
+
+  .brand__icon {
+    font-size: 18px;
+  }
+}
+
+/* タブレットと、メニューを開いた小さめの PC：表の余白をさらに詰める */
+@media (min-width: 601px) and (max-width: 1180px) {
+  .data-table th,
+  .data-table td {
+    padding-right: 4px;
+    padding-left: 4px;
+    font-size: 14px;
+  }
+
+  .data-table .name-cell strong {
+    font-size: 15px;
+  }
+}
+
+/* ノート PC：操作履歴の一覧は、省略して表示する列の幅を狭める（全文は右の詳細で確認できる） */
+@media (min-width: 1181px) and (max-width: 1440px) {
+  .a05-table-scroll .cell-clip {
+    max-width: 6em;
+  }
+}
+
+@media (max-width: 600px) {
+  .data-table th,
+  .data-table td {
+    padding-right: 5px;
+    padding-left: 5px;
+    font-size: 15px;
+  }
+
+}
+
+/* 小さいスマートフォン：部署一覧などの表を、幅に合わせて折り返す */
+@media (max-width: 400px) {
+  .data-table th,
+  .data-table td {
+    font-size: 14px;
+  }
+
+  .data-table .btn--sm {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .data-table.department-table th,
+  .data-table.department-table td {
+    padding-right: 3px;
+    padding-left: 3px;
+  }
+}
+
+/* A07 部署一覧：部署名と操作ボタンは改行せず、見出しは <wbr> の位置だけで改行する */
+.department-table tbody th,
+.department-table .btn {
+  white-space: nowrap;
+}
+
+.department-table thead th {
+  word-break: keep-all;
+}
+
+/* 幅 360px 以下：システム名と利用者名が途中で切れないようにする */
+@media (max-width: 360px) {
+  .app-topbar:not(.app-topbar--auth) .brand__icon {
+    display: none;
+  }
+
+  .app-topbar .topbar-user.topbar-user {
+    font-size: 12px;
+  }
+
+  .app-topbar .topbar-identity__role {
+    font-size: 13px;
+  }
+
+  .data-table.department-table th,
+  .data-table.department-table td {
+    padding-right: 2px;
+    padding-left: 2px;
+  }
+}
+
+/* A04：ノート PC の幅では、見出し部分のイラストと余白を詰めて、合計時間が欄に収まるようにする */
+@media (min-width: 1181px) and (max-width: 1365px) {
+  .summary-hero__illust {
+    width: 76px;
+  }
+
+  .summary-hero__stats>div {
+    padding-right: 8px;
+    padding-left: 12px;
+  }
+
+  .summary-hero__stats dd {
+    font-size: 23px;
+  }
+}
+
+/* 修正申請の表：「修正前」の時刻は、列に入らない場合「〜」の前後で折り返す */
+.data-table td.op-row__before {
+  white-space: normal;
 }

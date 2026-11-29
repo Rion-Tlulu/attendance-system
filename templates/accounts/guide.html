@@ -17,7 +17,6 @@
             <a class="chev-link" href="#monthly"><span>自分の勤怠</span></a>
             <a class="chev-link" href="#correction"><span>修正申請</span></a>
             <a class="chev-link" href="#security"><span>パスワードと安全な利用</span></a>
-            {% if request.user.is_business_admin %}<a class="chev-link" href="#manager"><span>管理者の使い方</span></a>{% endif %}
             <a class="chev-link" href="#troubleshoot"><span>困ったとき</span></a>
         </div>
     </nav>
@@ -66,32 +65,6 @@
         <p>パスワードは「アカウントと使い方」の「パスワード変更」から、8〜16文字の範囲で変更できます。打刻せずに作業を終えるときは、画面右上の「ログアウト」を押してください。パスワードを他の人に伝えないでください。</p>
         <a class="btn" href="{% url 'accounts:password_change' %}">パスワードを変更する</a>
     </section>
-
-    {% if request.user.is_business_admin %}
-    <section id="manager" class="card" aria-labelledby="manager-title">
-        <h2 class="section-bar" id="manager-title">管理者の使い方</h2>
-        <h3>新入社員を登録する</h3>
-        <ol>
-            <li>「社員登録」で部署を選び、番号候補を確認します。新しい部署は先に「社員・権限管理」→「部署登録」で登録します。</li>
-            <li>完了画面で社員番号と有効期限を確認し、「表示する」または「コピー」を使います。</li>
-            <li>本人確認後、社内で承認された方法で個別に渡します。</li>
-        </ol>
-        <h3>修正申請を確認する</h3>
-        <ol>
-            <li>右上の「通知」または「申請一覧」から、対象の申請を選びます。</li>
-            <li>対象社員・日付・時刻・申請理由を見比べます。</li>
-            <li>内容が正しければ「承認する」。直してほしい箇所があれば理由を入力して「差戻し」を押します。</li>
-        </ol>
-        <h3>月次勤怠を確定して出力する</h3>
-        <ol>
-            <li>「勤怠一覧」で対象を選び、未完了の記録と審査中の申請を確認します。</li>
-            <li>翌月1日以降、表示内容を別管理資料と照合し、確認欄にチェックして「月次確定」を押します。</li>
-            <li>同じ出力IDから日次明細と月次集計のCSVを取得し、そのまま給与担当者へ渡します。</li>
-        </ol>
-        <h3>業務管理者の権限を管理する</h3>
-        <p>「業務管理者の権限管理」で対象社員と付与・取消を選び、理由を入力して実行します。有効な管理者が2人未満になる取消はできません。変更後は「操作履歴」で確認します。</p>
-    </section>
-    {% endif %}
 
     <section id="troubleshoot" class="card" aria-labelledby="troubleshoot-title">
         <h2 class="section-bar" id="troubleshoot-title">困ったとき</h2>

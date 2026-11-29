@@ -226,8 +226,10 @@ document.addEventListener("DOMContentLoaded", () => {
   unreadFilter?.addEventListener("change", load);
   readAllForm?.addEventListener("submit", markAllRead);
 
-  const openedNotification = document.querySelector("[data-notification-open-read]");
-  if (openedNotification) {
+  // 通知から開いた画面では、描画後に既読にする。本文を差し替えた場合も確認する。
+  window.appPage.onLoad(() => {
+    const openedNotification = document.querySelector("[data-notification-open-read]");
+    if (!openedNotification) return;
     const destinationHeading = document.querySelector("main h1");
     if (destinationHeading && document.activeElement === document.body) {
       destinationHeading.tabIndex = -1;
@@ -238,8 +240,13 @@ document.addEventListener("DOMContentLoaded", () => {
         if (panel.hidden) updateCount(count);
         else load();
       })
-      .catch(() => { document.querySelector("[data-notification-open-error]").hidden = false; });
-  }
+      .catch(() => {
+        const error = document.querySelector("[data-notification-open-error]");
+        if (error) error.hidden = false;
+      });
+  });
+  // 画面を移動するときは、開いているパネルを閉じる。
+  document.addEventListener("app:close-panel", () => { if (!panel.hidden) hide(); });
   // Esc はフォーカスの位置にかかわらず受け付ける（14章）。パネル内の文字をクリックすると
   // フォーカスが body に移り、パネルの keydown だけでは閉じられなくなるため、document で受ける。
   document.addEventListener("keydown", (event) => {

@@ -1,6 +1,6 @@
 "use strict";
 
-document.addEventListener("DOMContentLoaded", () => {
+window.appPage.onLoad((signal) => {
   const input = document.querySelector("[data-issued-password]");
   const toggle = document.querySelector("[data-issued-toggle]");
   const copy = document.querySelector("[data-issued-copy]");
@@ -8,14 +8,17 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!input || !toggle || !copy || !result) return;
 
   // Retained browser history must contain neither the input value nor its HTML default.
-  window.addEventListener("pagehide", () => {
+  // navigate.js で別の画面へ移る場合（signal の中止）も同じように消す。
+  const discard = () => {
     input.value = "";
     input.removeAttribute("value");
     input.type = "password";
     toggle.disabled = true;
     copy.disabled = true;
     result.textContent = "初期パスワードの表示は終了しました。";
-  }, { once: true });
+  };
+  window.addEventListener("pagehide", discard, { once: true, signal });
+  signal.addEventListener("abort", discard, { once: true });
 
   toggle.addEventListener("click", () => {
     const visible = input.type === "password";

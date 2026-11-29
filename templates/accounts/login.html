@@ -20,7 +20,7 @@
         </div>
     </div>
 
-    <form method="post" novalidate data-login-form>
+    <form method="post" novalidate data-login-form data-session-form>
         {% csrf_token %}
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
 
