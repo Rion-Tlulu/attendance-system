@@ -4522,7 +4522,7 @@ textarea {
   background: var(--surface);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1024px) {
   .stat-card {
     flex-wrap: wrap;
   }
