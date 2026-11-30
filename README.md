@@ -51,7 +51,7 @@ Djangoを使用して個人開発したWebベースの勤怠管理システム�
 ### 一般社員画面
 
 <p align="center">
-  <img src="docs/screenshot/employee_screen.png" alt="一般社員画面" width="85%">
+  <img src="docs/screenshot/employee_screen.png" alt="一般社員画面" width="100%">
 </p>
 
 出退勤・休憩の打刻を直感的に操作できる画面です。
@@ -59,7 +59,7 @@ Djangoを使用して個人開発したWebベースの勤怠管理システム�
 ### 業務管理者画面
 
 <p align="center">
-  <img src="docs/screenshot/admin_screen.png" alt="業務管理者画面" width="85%">
+  <img src="docs/screenshot/admin_screen.png" alt="業務管理者画面" width="100%">
 </p>
 
 全社員の勤怠状況や未処理の申請を確認できます。
@@ -67,7 +67,7 @@ Djangoを使用して個人開発したWebベースの勤怠管理システム�
 ### レスポンシブデザイン
 
 <p align="center">
-  <img src="docs/screenshot/responsive_design.png" alt="スマホ画面で勤怠管理システムを閲覧した場合" width="70%">
+  <img src="docs/screenshot/responsive_design.png" alt="スマホ画面で勤怠管理システムを閲覧した場合" width="50%">
 </p>
 
 PC・タブレット・スマートフォンでの利用を考慮しています。
