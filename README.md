@@ -4,11 +4,13 @@
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-5.2_LTS-092E20?logo=django)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite)
-![全体テスト](https://img.shields.io/badge/Tests-485_passed-success)
+![全体テスト](https://img.shields.io/badge/全体テスト-485件すべて合格-success)
 
 <!-- メインビジュアルを掲載 -->
 
-![勤怠管理システム](docs/screenshot/main_visual.png)
+<p align="center">
+  <img src="docs/screenshot/main_visual.png" alt="メインビジュアル" width="100%">
+</p>
 
 ## 01. システム概要
 
@@ -48,19 +50,25 @@ Djangoを使用して個人開発したWebベースの勤怠管理システム�
 
 ### 一般社員画面
 
-![打刻ホーム](docs/screenshot/employee_screen.png)
+<p align="center">
+  <img src="docs/screenshot/employee_screen.png" alt="一般社員画面" width="85%">
+</p>
 
 出退勤・休憩の打刻を直感的に操作できる画面です。
 
 ### 業務管理者画面
 
-![勤怠一覧](docs/screenshot/admin_screen.png)
+<p align="center">
+  <img src="docs/screenshot/admin_screen.png" alt="業務管理者画面" width="85%">
+</p>
 
 全社員の勤怠状況や未処理の申請を確認できます。
 
 ### レスポンシブデザイン
 
-![スマートフォン表示](docs/screenshot/responsive_design.png)
+<p align="center">
+  <img src="docs/screenshot/responsive_design.png" alt="スマホ画面で勤怠管理システムを閲覧した場合" width="70%">
+</p>
 
 PC・タブレット・スマートフォンでの利用を考慮しています。
 
