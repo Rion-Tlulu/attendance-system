@@ -38,3 +38,5 @@ coverage.xml
 # 画面検証スクリプトの出力（スクリーンショット等）
 scripts/browser_check_output/
 
+# 要件定義書
+勤怠管理システム_要件定義書_最小構成版_v1.5.8.pdf
