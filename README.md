@@ -176,3 +176,13 @@ python manage.py runserver
 ```サーバー
 http://127.0.0.1:8000/
 ```
+
+## 09. 将来的に実装する予定の機能
+
+-- QRコード社員証
+
+-- 社員ごとの勤怠情報をAI分析する
+
+## 10. お問い合わせ
+
+<a href="https://forms.gle/NbQnyUtJZg2yogeu7" target="_blank" rel="noopener noreferrer">Googleフォームを開く</a>

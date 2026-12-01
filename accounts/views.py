@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET
 
 from config.db_errors import SAVE_FAILURE_ERRORS, UNCONFIRMED_SAVE_MESSAGE, log_save_failure
 
+from . import saved_login
 from .forms import (
     EmployeeAuthenticationForm,
     EmployeePasswordChangeForm,
@@ -31,26 +32,39 @@ class EmployeeLoginView(LoginView):
     template_name = "accounts/login.html"
     authentication_form = EmployeeAuthenticationForm
 
-    # login.js が送る「事前確認」のヘッダー（11章：ログイン情報の保存）。
-    # 事前確認では認証だけを確認し、結果に応じて次のどちらかを返す。
-    # - 保存を依頼する場合（チェックあり・認証成功・変更後のパスワード）：
-    #   ここではログインせず store_credential=True を返す。login.js はフォームを
-    #   通常送信してログインし、ブラウザ標準の「パスワードを保存」確認を出させる。
-    # - それ以外：ここでログインし、移動先を返す（フォームを通常送信しないため、
-    #   アプリからブラウザへ保存を依頼しない）。
-    CREDENTIAL_STORE_HEADER = "X-Login-Mode"
-    CREDENTIAL_STORE_VALUE = "preflight"
+    # login.js が送るヘッダー。この場合は画面を作り直さず、結果を JSON で返す。
+    # 認証に失敗しても画面を移動せずに、エラー欄へ理由を表示するため。
+    SCRIPT_LOGIN_HEADER = "X-Login-Mode"
+    SCRIPT_LOGIN_VALUE = "fetch"
 
     @classmethod
-    def is_preflight(cls, request):
-        """login.js からの事前確認か（ロック時の応答 accounts/lockout.py でも使う）。"""
-        return request.headers.get(cls.CREDENTIAL_STORE_HEADER) == cls.CREDENTIAL_STORE_VALUE
+    def is_script_login(cls, request):
+        """login.js からの送信か（ロック時の応答 accounts/lockout.py でも使う）。"""
+        return request.headers.get(cls.SCRIPT_LOGIN_HEADER) == cls.SCRIPT_LOGIN_VALUE
 
-    def _credential_store_mode(self):
-        return self.is_preflight(self.request)
+    def get(self, request, *args, **kwargs):
+        """このブラウザーに保存した内容があれば、入力欄に表示する。自動ログインはしない。"""
+        self.saved_credential, discard = saved_login.load(request)
+        response = super().get(request, *args, **kwargs)
+        if discard:
+            saved_login.discard_cookie(response)
+        return response
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        # 表示（GET）のときだけ。送信された内容を保存した内容に置き換えない。
+        credential = getattr(self, "saved_credential", None)
+        if credential:
+            form.initial.update(
+                username=credential.employee_number,
+                password=credential.password,
+                remember_login=True,
+            )
+            form.fields["password"].widget.render_value = True
+        return form
 
     def form_invalid(self, form):
-        if self._credential_store_mode():
+        if self.is_script_login(self.request):
             # 認証失敗時は共通の案内だけを返す（アカウントの有無・停止状態は返さない）。
             errors = [str(error) for error in form.non_field_errors()]
             for name in ("username", "password"):
@@ -77,23 +91,21 @@ class EmployeeLoginView(LoginView):
                 "管理担当者へ再発行を依頼してください。",
             )
             return self.form_invalid(form)
-        if self._credential_store_mode():
-            # 11章：チェックありで、変更後のパスワード（初期パスワードではない）で
-            # 認証に成功した場合だけ、ブラウザへの保存依頼を許可する。
-            store_credential = bool(
-                form.cleaned_data.get("remember_login")
-                and not user.must_change_password
-            )
-            if store_credential:
-                # ログインはフォームの通常送信で行う（ブラウザが保存確認を出す条件）。
-                return JsonResponse({"ok": True, "store_credential": True})
+        if self.is_script_login(self.request):
             auth_login(self.request, user)
-            return JsonResponse({
-                "ok": True,
-                "redirect": self.get_success_url(),
-                "store_credential": False,
-            })
-        return super().form_valid(form)
+            response = JsonResponse({"ok": True, "redirect": self.get_success_url()})
+        else:
+            response = super().form_valid(form)
+        self._update_saved_login(response, form, user)
+        return response
+
+    def _update_saved_login(self, response, form, user):
+        """ログインに成功した後で、保存した内容を更新する。"""
+        if not form.cleaned_data.get("remember_login"):
+            saved_login.forget(self.request, response)
+        elif not user.must_change_password:
+            # 初期パスワードは、すぐに変更するため保存しない。
+            saved_login.remember(self.request, response, user, form.cleaned_data["password"])
 
     def get_success_url(self):
         user = self.request.user

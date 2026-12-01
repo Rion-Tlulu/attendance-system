@@ -51,14 +51,14 @@
             {% endif %}
         </div>
 
-        {# 11章：パスワード欄の下。初回は初期オフ。自分専用の PC でチェックした場合だけ、認証成功後にブラウザへ保存を依頼する。 #}
-        {# チェックの状態（オン・オフだけ）は login.js がこのブラウザーに記録し、次回の表示で復元する。 #}
+        {# 11章：パスワード欄の下。初回は初期オフ。チェックして認証に成功すると、アプリが保存する。 #}
+        {# このブラウザーに保存した内容がある場合は、サーバーが入力欄とチェックを設定する。 #}
         <div class="field login-remember">
             <label class="login-remember__label" for="{{ form.remember_login.id_for_label }}">
                 {{ form.remember_login }}
                 <span>{{ form.remember_login.label }}</span>
             </label>
-            <p class="field-help" id="remember-login-help">自分専用の PC でのみ使用してください。チェックしてログインすると、ブラウザから保存の確認が表示され、「保存」を選ぶと次回から自動入力されます。共用のパソコンや端末では、ログイン情報を保存しないでください。保存と自動入力の動作は、ブラウザの設定によって異なります。</p>
+            <p class="field-help" id="remember-login-help">自分専用の PC でのみ使用してください。チェックしてログインすると、このブラウザでは次回から30日間、社員番号とパスワードが入力された状態になります。保存できるのは1件で、別の内容を保存すると上書きします。削除するときは、チェックを外してログインします。共用のパソコンや端末では、ログイン情報を保存しないでください。</p>
         </div>
 
         <button type="submit" class="btn btn--block auth-submit"><i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i> ログイン</button>

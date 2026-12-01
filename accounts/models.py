@@ -240,3 +240,25 @@ class Employee(AbstractUser):
 
     def __str__(self):
         return f"{self.employee_number} - {self.display_name}"
+
+
+class SavedLogin(models.Model):
+    """「ログイン情報を保存する」で保存した社員番号とパスワード（ブラウザーごとに1件）。
+
+    読み書きは accounts/saved_login.py で行う。
+    """
+
+    # ブラウザーの Cookie にある識別用の値のハッシュ。値そのものは保存しない。
+    token_hash = models.CharField("識別値のハッシュ", max_length=64, unique=True)
+    employee = models.ForeignKey(
+        Employee, on_delete=models.CASCADE, related_name="saved_logins", verbose_name="社員",
+    )
+    employee_number = models.CharField("社員番号", max_length=20)
+    # 暗号化した値だけを保存する（平文で保存しない）。
+    password_encrypted = models.TextField("パスワード（暗号化）")
+    expires_at = models.DateTimeField("有効期限")
+    created_at = models.DateTimeField("保存日時", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "保存したログイン情報"
+        verbose_name_plural = "保存したログイン情報"

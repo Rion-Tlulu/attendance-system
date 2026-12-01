@@ -643,42 +643,27 @@ class PasswordLengthAndLoginOptionTests(TestCase):
         position = html.index('name="remember_login"')
         tag = html[html.rindex("<input", 0, position):html.index(">", position)]
         self.assertNotIn("checked", tag)
-        self.assertContains(response, 'autocomplete="username"')
-        self.assertContains(response, 'autocomplete="current-password"')
+        for name in ("username", "password"):
+            self.assertRegex(html, rf'<input[^>]*name="{name}"[^>]*autocomplete="off"')
 
-    def credential_login(self, password, remember=True):
+    def script_login(self, password, remember=True):
         data = {"username": "91001", "password": password}
         if remember:
             data["remember_login"] = "on"
         return self.client.post(
             reverse("accounts:login"), data,
-            HTTP_X_LOGIN_MODE="preflight", HTTP_ACCEPT="application/json",
+            HTTP_X_LOGIN_MODE="fetch", HTTP_ACCEPT="application/json",
         )
 
-    def test_credential_store_requested_only_after_success_with_changed_password(self):
-        """チェックあり・認証成功・変更後のパスワード：事前確認ではログインせず、
-        フォームの通常送信でログインさせる（ブラウザが保存確認を出す条件）。"""
-        response = self.credential_login(self.password)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"ok": True, "store_credential": True})
-        self.assertNotIn("_auth_user_id", self.client.session)
+    def test_script_login_success_logs_in_and_returns_destination(self):
+        for remember in (True, False):
+            with self.subTest(remember=remember):
+                self.client.logout()
+                response = self.script_login(self.password, remember=remember)
+                self.assertEqual(response.json(), {"ok": True, "redirect": reverse("attendance:home")})
+                self.assertIn("_auth_user_id", self.client.session)
 
-        # 続く通常送信でログインし、E01 へ移動する。
-        response = self.client.post(reverse("accounts:login"), {
-            "username": "91001", "password": self.password, "remember_login": "on",
-        })
-        self.assertRedirects(response, reverse("attendance:home"), fetch_redirect_response=False)
-        self.assertIn("_auth_user_id", self.client.session)
-
-    def test_credential_store_not_requested_without_check(self):
-        """チェックなし：事前確認の時点でログインし、通常送信を行わない（保存を依頼しない）。"""
-        response = self.credential_login(self.password, remember=False)
-        self.assertEqual(response.json(), {
-            "ok": True, "redirect": reverse("attendance:home"), "store_credential": False,
-        })
-        self.assertIn("_auth_user_id", self.client.session)
-
-    def test_credential_store_not_requested_for_initial_password(self):
+    def test_script_login_with_initial_password_goes_to_password_change(self):
         from datetime import timedelta
         from django.utils import timezone
 
@@ -686,22 +671,19 @@ class PasswordLengthAndLoginOptionTests(TestCase):
         self.employee.initial_password_issued_at = timezone.now()
         self.employee.initial_password_expires_at = timezone.now() + timedelta(hours=72)
         self.employee.save()
-        response = self.credential_login(self.password)
-        self.assertTrue(response.json()["ok"])
-        self.assertFalse(response.json()["store_credential"])
+        response = self.script_login(self.password)
         self.assertEqual(response.json()["redirect"], reverse("accounts:password_change"))
         self.assertIn("_auth_user_id", self.client.session)
 
-    def test_credential_store_not_requested_on_failed_login(self):
-        response = self.credential_login("WrongPassword1!")
+    def test_script_login_failure_returns_common_error(self):
+        response = self.script_login("WrongPassword1!")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["ok"], False)
         self.assertEqual(response.json()["errors"], ["社員番号またはパスワードを確認してください。"])
-        self.assertNotIn("store_credential", response.json())
         self.assertNotIn("_auth_user_id", self.client.session)
 
-    def test_regular_login_ignores_remember_flag(self):
-        """通常送信（非対応ブラウザ等）ではアプリから保存を依頼せず、通常どおりログインする。"""
+    def test_regular_login_with_remember_flag_logs_in(self):
+        """通常送信（JavaScript が使えない場合）でも、通常どおりログインする。"""
         response = self.client.post(reverse("accounts:login"), {
             "username": "91001", "password": self.password, "remember_login": "on",
         })

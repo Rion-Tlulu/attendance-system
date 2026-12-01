@@ -21,7 +21,9 @@ class EmployeeAuthenticationForm(AuthenticationForm):
         max_length=20,
         widget=forms.TextInput(
             attrs={
-                "autocomplete": "username",
+                # 保存と入力はアプリで行う（accounts/saved_login.py）。
+                # ブラウザーの自動入力は使わない指定（従わないブラウザーもある）。
+                "autocomplete": "off",
                 "inputmode": "text",
                 "aria-describedby": "username-help",
                 "autofocus": True,
@@ -34,13 +36,13 @@ class EmployeeAuthenticationForm(AuthenticationForm):
         strip=False,
         widget=forms.PasswordInput(
             attrs={
-                "autocomplete": "current-password",
+                "autocomplete": "off",
             }
         ),
     )
 
-    # 11章：C01 のパスワード欄の下に置く。初期オフ。チェックしても自動ログインや
-    # アプリ独自の保存は行わず、認証成功時にブラウザへ保存を依頼するだけに使う。
+    # 11章：C01 のパスワード欄の下に置く。初期オフ。認証に成功した場合に、
+    # 社員番号とパスワードをアプリで保存する。自動ログインはしない。
     remember_login = forms.BooleanField(
         label="ログイン情報を保存する",
         required=False,

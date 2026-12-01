@@ -3,9 +3,8 @@
 django-axes がロック中と判断したときに呼ぶ（settings.AXES_LOCKOUT_CALLABLE）。
 
 - 通常のフォーム送信：ロックの案内画面（accounts/lockout.html）を返す。
-- ログイン画面の事前確認（login.js の fetch）：同じ案内文を JSON で返す。
-  画面を移動せずにエラー欄へ表示するため。案内画面へ移動すると、ブラウザーが
-  「ログインに成功した」と判断して、パスワードの保存を提案してしまうおそれがある。
+- ログイン画面の login.js（fetch）からの送信：同じ案内文を JSON で返す。
+  画面を移動せずにエラー欄へ表示するため。
 
 どちらも社員番号やアカウントの有無は返さない。キャッシュさせない。
 """
@@ -33,7 +32,7 @@ def lockout_messages():
 def lockout_response(request, original_response=None, credentials=None):
     """django-axes から呼ばれ、ロック中の応答を返す。"""
 
-    if EmployeeLoginView.is_preflight(request):
+    if EmployeeLoginView.is_script_login(request):
         response = JsonResponse(
             {"ok": False, "locked": True, "errors": lockout_messages()},
             status=LOCKOUT_STATUS,

@@ -8,8 +8,25 @@ from django.dispatch import receiver
 from auditlog.models import AuditLog
 from .audit_context import current_actor
 from .login_identifiers import recorded_login_identifier
+from .models import SavedLogin
 
 Employee = get_user_model()
+
+
+@receiver(post_save, sender=Employee, dispatch_uid="attendance_saved_login_discard")
+def discard_saved_logins(sender, instance, created, **kwargs):
+    """使えなくなった「保存したログイン情報」を、すべてのブラウザー分まとめて削除する。
+
+    対象はパスワードの変更・再発行、利用停止、社員番号の変更。
+    シグナルを通らない更新は、読み出すときの確認（accounts/saved_login.py）で使えなくする。
+    """
+    if created:
+        return
+    records = SavedLogin.objects.filter(employee=instance)
+    # set_password() の直後の保存では、_password に新しい値が残っている。
+    if instance._password is None and instance.is_active and not instance.must_change_password:
+        records = records.exclude(employee_number=instance.employee_number)
+    records.delete()
 
 
 @receiver(user_login_failed, dispatch_uid="attendance_auth_failure_audit")
