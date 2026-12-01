@@ -2131,6 +2131,10 @@ class Version143RulesTests(TestCase):
         """
         self.assertEqual(csv_safe("   "), "   ")
         self.assertEqual(csv_safe("　"), "　")
+        # タブ・改行・復帰だけの値も空白文字だけの値として扱う（08章）。
+        self.assertEqual(csv_safe("\t"), "\t")
+        self.assertEqual(csv_safe(" \t"), " \t")
+        self.assertEqual(csv_safe("\r\n"), "\r\n")
         self.assertEqual(csv_safe(" =1"), "TXT_ =1")
         self.assertEqual(csv_safe("\t1"), "TXT_\t1")
         self.assertEqual(csv_safe("a=1"), "a=1")

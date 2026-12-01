@@ -1,6 +1,6 @@
 {% if chart %}
+{# 18章：E02・A04・A01 とも初期表示は表。「グラフを表示」で切り替える。 #}
 <section id="{{ chart.dom_id }}" class="f11-chart" data-f11-chart
-         data-f11-default="{% if chart.kind == 'incomplete_count' or chart.dom_id == 'f11-a04' %}graph{% else %}table{% endif %}"
          {% if chart.dom_id == 'f11-e02' %}data-f11-linked-table="employee-month-records"{% endif %}
          aria-label="{{ chart.month }}の{{ chart.title }}">
     {{ chart|json_script:chart.data_id }}

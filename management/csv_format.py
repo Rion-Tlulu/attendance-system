@@ -18,14 +18,14 @@ def csv_safe(value):
     if value is None:
         return ""
     text = str(value)
-    if not text:
+    # 08章：空白文字だけの値（スペース・全角スペース・タブ・改行・復帰などのみ。
+    # 例：'   '、'\t'、' \t'）には付けない。空文字もここで返す。
+    if not text.strip():
         return text
     stripped = text.lstrip(" \u3000")
     first = stripped[:1]
     if text.startswith("TXT_"):
         return "TXT_" + text
-    # 空白だけの値（例：'   '）は数式にならないため付けない。
-    # first が空文字のときは「'' in 文字列」が常に True になるので、先に除外する。
-    if first and first in FORMULA_TRIGGER_CHARACTERS:
+    if first in FORMULA_TRIGGER_CHARACTERS:
         return "TXT_" + text
     return text

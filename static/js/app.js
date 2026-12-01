@@ -593,8 +593,8 @@ window.appPage.onLoad(() => {
       displayTable(true);
     });
 
-    if (root.dataset.f11Default === "graph") displayGraph();
-    else displayTable();
+    // 18章：初期表示は表。
+    displayTable();
   }
 
   window.appPage.onLoad((signal) => {
