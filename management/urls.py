@@ -82,6 +82,8 @@ urlpatterns = [
         name="employee_role",
     ),
     path("roles/", role_views.role_list, name="role_list"),
+    # 月次詳細の対象（社員・年月）の選択
+    path("months/", views.month_select, name="month_select"),
     # 社員別月次詳細
     path(
         "employees/<int:employee_id>/months/<int:year>/<int:month>/",

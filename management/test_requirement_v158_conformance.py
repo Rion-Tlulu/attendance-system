@@ -188,6 +188,37 @@ class ManagementListTests(ConformanceTestCase):
                 self.assertContains(self.client.get(url, {"q": keyword}), f"操作履歴一覧（{count}件）")
 
 
+class MonthSelectTests(ConformanceTestCase):
+    """左メニューの「月次詳細と出力」（21章・T19）"""
+
+    def setUp(self):
+        self.url = reverse("management:month_select")
+
+    def test_menu_opens_selection_and_then_monthly_detail(self):
+        self.client.force_login(self.manager)
+
+        page = self.client.get(self.url)
+        self.assertContains(page, f'<a href="{self.url}" class="side-link side-link--current" aria-current="page">')
+        self.assertContains(page, "対象月と対象社員を選んで")
+
+        self.assertRedirects(
+            self.client.get(self.url, {"month": "2026-10", "employee": self.employee.pk}),
+            reverse("management:employee_month", args=[self.employee.pk, 2026, 10]))
+
+    def test_invalid_selection_is_explained(self):
+        self.client.force_login(self.manager)
+        for employee in ("", "x", "9" * 30):
+            with self.subTest(employee=employee):
+                response = self.client.get(self.url, {"month": "2026-10", "employee": employee})
+                self.assertContains(response, "対象社員を選択してください。")
+        response = self.client.get(self.url, {"month": "9999-12", "employee": self.employee.pk})
+        self.assertContains(response, "指定できない年月です。")
+
+    def test_employee_cannot_open(self):
+        self.client.force_login(self.employee)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+
 class OwnMonthTests(ConformanceTestCase):
     """E02（08・18章）"""
 

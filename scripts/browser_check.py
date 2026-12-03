@@ -81,6 +81,7 @@ ADMIN_PAGES = {
     "A02_corrections": "/management/corrections/",
     "A03_employees": "/management/employees/",
     "A03_create": "/management/employees/new/",
+    "A04_select": "/management/months/",
     "A05_audit": "/management/audit/",
     "A06_roles": "/management/roles/",
     "A07_departments": "/management/departments/new/",
