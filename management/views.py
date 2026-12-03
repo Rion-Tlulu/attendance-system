@@ -1074,6 +1074,38 @@ def _adjacent_month_date(month, offset):
     return date(year, zero_month + 1, 1)
 
 
+@never_cache
+@business_admin_required
+@require_GET
+def month_select(request):
+    """A04 の対象が未選択のとき、社員と年月の選択へ案内する（21章。左メニューの移動先）。"""
+
+    form, target_month = _requested_month(request)
+    # 部署名も表示するため、在籍情報をまとめて読み込む（社員ごとの SQL を避ける）。
+    employees = Employee.objects.filter(
+        is_staff=False, is_superuser=False,
+    ).select_related("employment_info").order_by("employee_number")
+
+    employee = None
+    employee_error = ""
+    if "employee" in request.GET:
+        raw_id = request.GET["employee"]
+        if raw_id.isascii() and raw_id.isdecimal() and len(raw_id) <= 18:
+            employee = employees.filter(pk=int(raw_id)).first()
+        if employee is None:
+            employee_error = "対象社員を選択してください。"
+        elif target_month is not None:
+            return redirect("management:employee_month", employee_id=employee.pk,
+                            year=target_month.year, month=target_month.month)
+
+    return render(request, "management/month_select.html", {
+        "selector_form": form,
+        "month_employees": employees,
+        "selected_employee": employee,
+        "employee_error": employee_error,
+    })
+
+
 # 社員の月次勤怠詳細
 @never_cache
 @business_admin_required

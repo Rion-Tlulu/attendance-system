@@ -12,8 +12,8 @@ MANAGEMENT_MENU = [
         ("申請一覧", "management:corrections", {"management:corrections", "management:correction_detail"}, "fa-regular fa-file-lines"),
     ]),
     ("月次管理", "fa-solid fa-chart-simple", [
-        ("月次詳細と出力", "management:attendance_list", {
-            "management:employee_month", "management:bulk_export",
+        ("月次詳細と出力", "management:month_select", {
+            "management:month_select", "management:employee_month", "management:bulk_export",
             "management:batch_detail", "management:proxy_correction",
         }, "fa-regular fa-file-lines"),
     ]),

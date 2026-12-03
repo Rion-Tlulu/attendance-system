@@ -6,7 +6,7 @@
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?logo=tailwindcss&logoColor=white)
-![自動テスト（2026年12月3日）](https://img.shields.io/badge/自動テスト-522件合格-success)
+![自動テスト（2026年12月3日）](https://img.shields.io/badge/自動テスト-525件合格-success)
 
 <p align="center">
   <img src="docs/screenshot/main_visual.png" alt="勤怠管理システムの概要とPC・スマートフォンの画面イメージ" width="100%">
@@ -133,7 +133,7 @@ PC・タブレット・スマートフォンなど、異なる画面サイズで
 
 | 検証項目                                         | 結果                                                |
 | ------------------------------------------------ | --------------------------------------------------- |
-| 自動テスト（SQLite）                             | 522件すべて合格                                     |
+| 自動テスト（SQLite）                             | 525件すべて合格                                     |
 | ブラウザー検証                                   | Edge / Firefox / WebKit / Chrome                    |
 | 画面幅の検証                                     | 320・375・768・1280px（ページ全体の横はみ出し0件）  |
 | アクセシビリティの自動検査（axe、WCAG 2.2 A・AA） | 違反0件                                             |
