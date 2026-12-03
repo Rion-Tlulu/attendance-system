@@ -43,8 +43,6 @@ from .services import (
     record_clock_action,
 )
 
-from .chart_data import build_work_hours_chart
-
 logger = logging.getLogger(__name__)
 
 
@@ -75,6 +73,9 @@ def home(request):
     now = timezone.now()
     today = timezone.localtime(now).date()
 
+    # 06章：在籍期間外の日は出勤できない（出勤ボタンを表示しない）
+    can_clock_in_today = is_employed_on(employee, today)
+
     # 前日以前から続いている勤務を優先する
     session = WorkSession.objects.filter(
         employee=employee,
@@ -92,8 +93,16 @@ def home(request):
         ).first()
 
     breaks = []
-    last_event = None
     pending_request = False
+
+    # 最後の原打刻。日をまたいだ退勤や前日の記録も確認できるよう、勤務日で絞らない（06章）。
+    # 打刻後は自動でログアウトするため、応答を受け取れなかったときの確認にも使う。
+    last_event = (
+        ClockEvent.objects.filter(work_session__employee=employee)
+        .select_related("work_session")
+        .order_by("-recorded_at", "-pk")
+        .first()
+    )
     available_actions = []
 
     if session is not None:
@@ -106,13 +115,6 @@ def home(request):
                 "started_at",
                 "pk",
             )
-        )
-
-        # 最後に記録された原打刻
-        last_event = (
-            ClockEvent.objects.filter(work_session=session)
-            .order_by("-recorded_at", "-pk")
-            .first()
         )
 
         # 修正申請の審査中か確認
@@ -142,9 +144,10 @@ def home(request):
     if not pending_request and not is_finalized:
 
         if session is None:
-            available_actions = [
-                ClockEvent.Kind.CLOCK_IN,
-            ]
+            if can_clock_in_today:
+                available_actions = [
+                    ClockEvent.Kind.CLOCK_IN,
+                ]
 
         elif session.status == WorkSession.Status.WORKING:
             available_actions = [
@@ -160,7 +163,8 @@ def home(request):
         elif session.status == WorkSession.Status.NO_RECORD:
 
             if (
-                session.clock_in_at is None
+                can_clock_in_today
+                and session.clock_in_at is None
                 and session.clock_out_at is None
                 and not ClockEvent.objects.filter(work_session=session).exists()
                 and not BreakInterval.objects.filter(work_session=session).exists()
@@ -238,6 +242,7 @@ def home(request):
         "buttons": buttons,
         "pending_request": pending_request,
         "is_finalized": is_finalized,
+        "can_clock_in_today": can_clock_in_today,
         "is_overnight": bool(
             session is not None
             and session.work_date < today
@@ -414,29 +419,9 @@ def monthly_attendance(request):
         else None
     )
 
-    # 新UI用：対象月の勤務完了日数
-    # 所定勤務日数や出勤予定日数ではない
-
-    if target_month.month == 12:
-        next_month = date(target_month.year + 1, 1, 1)
-    else:
-        next_month = date(
-            target_month.year,
-            target_month.month + 1,
-            1,
-        )
-
-    completed_work_days = WorkSession.objects.filter(
-        employee=request.user,
-        work_date__gte=target_month,
-        work_date__lt=next_month,
-        status=WorkSession.Status.COMPLETED,
-    ).count()
-
-    work_chart = build_work_hours_chart(
-        request.user,
-        target_month,
-    )
+    # 勤務記録日数：有効な完了勤務のある日数（08章。A04・月次 CSV と同じ基準）。
+    # 所定勤務日数や出勤予定日数ではない。
+    completed_work_days = sum(row.work_seconds is not None for row in report.rows)
 
     context = {
         "form": form,
@@ -447,7 +432,6 @@ def monthly_attendance(request):
         "is_current_month": target_month == current_month,
         "current_month_query": current_month_query,
         "completed_work_days": completed_work_days,
-        "work_chart": work_chart,
     }
 
     return TemplateResponse(
@@ -478,7 +462,7 @@ def daily_attendance(request, year, month, day):
             day,
         )
 
-    except ValueError as exc:
+    except (ValueError, OverflowError) as exc:
 
         raise Http404("指定された日付は存在しません。") from exc
 

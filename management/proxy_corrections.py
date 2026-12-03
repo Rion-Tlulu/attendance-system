@@ -112,7 +112,7 @@ def proxy_correction(request, employee_id, year, month, day):
     employee = get_object_or_404(get_user_model(), pk=employee_id)
     try:
         work_day = date(year, month, day)
-    except ValueError:
+    except (ValueError, OverflowError):
         raise Http404("勤務日が不正です。") from None
     if employee.is_active:
         messages.error(request, "代理申請は停止中社員だけが対象です。")

@@ -13,7 +13,6 @@ from urllib.parse import urlencode
 from django import template
 from django.contrib.auth import get_user_model
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 
@@ -21,7 +20,8 @@ from attendance.chart_data import (
     build_incomplete_count_chart,
 )
 from attendance.forms import OUT_OF_RANGE_MONTH_MESSAGE, is_supported_month
-from attendance.models import MonthlyClosing, WorkSession
+from attendance.models import MonthlyClosing
+from attendance.reporting import WorkDayCounts, count_work_days
 from corrections.services import pending_corrections_by_employee
 
 register = template.Library()
@@ -272,38 +272,14 @@ def a01_snapshot(context):
     # 勤怠・申請・月次確定の集計
     # ------------------------------------------
 
-    stats = {}
+    work_days = {}
     pending_counts = {}
     finalized_ids = set(finalized_snapshots) & set(employee_ids)
 
     if employee_ids:
 
-        session_qs = (
-            WorkSession.objects.filter(
-                employee_id__in=employee_ids,
-                work_date__gte=target_month,
-                work_date__lt=end_month,
-            )
-            .values("employee_id")
-            .annotate(
-                records=Count("pk"),
-                completed=Count(
-                    "pk",
-                    filter=Q(status=WorkSession.Status.COMPLETED),
-                ),
-                incomplete=Count(
-                    "pk",
-                    filter=Q(
-                        status__in=(
-                            WorkSession.Status.WORKING,
-                            WorkSession.Status.ON_BREAK,
-                        )
-                    ),
-                ),
-            )
-        )
-
-        stats = {item["employee_id"]: item for item in session_qs}
+        # 完了・未完了の基準は月次詳細（A04）と同じ。
+        work_days = count_work_days(employee_ids, target_month, end_month)
 
         # 07章：月をまたぐ勤務日の移動申請は移動元・移動先の両月で数える。
         pending_counts = {
@@ -320,18 +296,13 @@ def a01_snapshot(context):
     rows = []
 
     for employee in employees:
-        employee_stats = stats.get(
-            employee.pk,
-            {},
-        )
+        counts = work_days.get(employee.pk, WorkDayCounts())
 
-        completed = employee_stats.get("completed", 0)
+        completed = counts.completed
 
-        incomplete = employee_stats.get("incomplete", 0)
+        incomplete = len(counts.incomplete_days)
 
         pending = pending_counts.get(employee.pk, 0)
-
-        records = employee_stats.get("records", 0)
 
         finalized = employee.pk in finalized_ids
 
@@ -378,7 +349,6 @@ def a01_snapshot(context):
                 "completed": completed,
                 "incomplete": incomplete,
                 "pending": pending,
-                "records": records,
                 "finalized": finalized,
                 "status_label": label,
                 "tone": tone,
@@ -400,6 +370,7 @@ def a01_snapshot(context):
         target_month,
         selected_employee_ids,
         dom_id="f11-a01",
+        work_days=work_days,
     )
 
     # ------------------------------------------
@@ -425,14 +396,7 @@ def a01_snapshot(context):
             "display_name": identities[focus_employee.pk]["display_name"],
             "employee_number": identities[focus_employee.pk]["employee_number"],
             "a04_url": _employee_month_url(focus_employee, target_month),
-            "incomplete_days": list(
-                WorkSession.objects.filter(
-                    employee=focus_employee,
-                    work_date__gte=target_month,
-                    work_date__lt=end_month,
-                    status__in=(WorkSession.Status.WORKING, WorkSession.Status.ON_BREAK),
-                ).order_by("work_date").values_list("work_date", flat=True)
-            ),
+            "incomplete_days": work_days.get(focus_employee.pk, WorkDayCounts()).incomplete_days,
         }
 
     return {

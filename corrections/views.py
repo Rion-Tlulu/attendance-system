@@ -63,7 +63,7 @@ def _work_day(year, month, day):
     try:
         return date(year, month, day)
 
-    except ValueError as exc:
+    except (ValueError, OverflowError) as exc:
         raise Http404("指定された日付は存在しません。") from exc
 
 
@@ -281,6 +281,35 @@ def _verify_confirm_token(
     return payload
 
 
+def _render_form_with_payload(request, work_day, session, payload):
+    """確認画面の内容を入力欄に戻して表示する（「入力に戻る」と、申請を確定できなかったとき）。"""
+
+    proposal = payload["proposal"]
+    current = current_values(session)
+
+    def shown(field):
+        # 取消（修正案が空）の欄には、変更前の値を表示する。
+        value = proposal.get(field) or current.get(field)
+        return _field_initial(parse_datetime(value)) if value else None
+
+    form = CorrectionValuesForm(initial={
+        "clock_in_at": shown("clock_in_at"),
+        "clock_out_at": shown("clock_out_at"),
+        "clock_in_op": _operation(current.get("clock_in_at"), proposal.get("clock_in_at")),
+        "clock_out_op": _operation(current.get("clock_out_at"), proposal.get("clock_out_at")),
+        "reason": payload["reason"],
+    })
+    break_formset = CorrectionBreakFormSet(
+        initial=_break_initial_with_operations(current.get("breaks", []), proposal.get("breaks", [])),
+        prefix="breaks",
+    )
+    _attach_break_befores(break_formset, session)
+    return render(request, "corrections/form.html", {
+        "work_day": work_day, "form": form, "break_formset": break_formset, "session": session,
+        "current_display": _display_proposal(current),
+    })
+
+
 # ==========================================
 # 修正申請の入力・確認・確定
 # ==========================================
@@ -344,30 +373,7 @@ def correction_create(request, year, month, day):
         except CorrectionError as exc:
             messages.error(request, str(exc))
             return redirect("corrections:create", year=year, month=month, day=day)
-        proposal = payload["proposal"]
-        current = current_values(session)
-        form = CorrectionValuesForm(initial={
-            "clock_in_at": (
-                _field_initial(parse_datetime(proposal["clock_in_at"])) if proposal.get("clock_in_at")
-                else _field_initial(parse_datetime(current["clock_in_at"])) if current.get("clock_in_at") else None
-            ),
-            "clock_out_at": (
-                _field_initial(parse_datetime(proposal["clock_out_at"])) if proposal.get("clock_out_at")
-                else _field_initial(parse_datetime(current["clock_out_at"])) if current.get("clock_out_at") else None
-            ),
-            "clock_in_op": _operation(current.get("clock_in_at"), proposal.get("clock_in_at")),
-            "clock_out_op": _operation(current.get("clock_out_at"), proposal.get("clock_out_at")),
-            "reason": payload["reason"],
-        })
-        break_formset = CorrectionBreakFormSet(
-            initial=_break_initial_with_operations(current.get("breaks", []), proposal.get("breaks", [])),
-            prefix="breaks",
-        )
-        _attach_break_befores(break_formset, session)
-        return render(request, "corrections/form.html", {
-            "work_day": work_day, "form": form, "break_formset": break_formset, "session": session,
-            "current_display": _display_proposal(current),
-        })
+        return _render_form_with_payload(request, work_day, session, payload)
 
     if request.method == "POST" and "confirm_token" in request.POST:
 
@@ -375,6 +381,8 @@ def correction_create(request, year, month, day):
             "confirm_token",
             "",
         )
+
+        payload = None
 
         try:
             payload = _verify_confirm_token(
@@ -406,10 +414,19 @@ def correction_create(request, year, month, day):
                 str(exc),
             )
 
+            # 07章：拒否した理由を示す。業務ルールの案内文だけを画面に出す。
             messages.error(
                 request,
-                "申請を確定できませんでした。" "内容を再確認してください。",
+                str(exc) if isinstance(exc, CorrectionError)
+                else "申請を確定できませんでした。内容を再確認してください。",
             )
+
+            # 04章：入力した値を保持したまま直せるようにする。
+            # 確認中に勤務データが変わった場合は、最新の値を表示して入力し直す。
+            current_version = session.version if session else 0
+            if (isinstance(exc, CorrectionError) and payload is not None
+                    and payload["expected_version"] == current_version):
+                return _render_form_with_payload(request, work_day, session, payload)
 
             return redirect(
                 "corrections:create",

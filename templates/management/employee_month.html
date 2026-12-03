@@ -147,7 +147,7 @@
                         <th scope="row">{{ row.day_label }}</th>
                         <td>{{ row.clock_in }}</td><td>{{ row.clock_out }}</td><td>{{ row.break_display }}</td><td>{{ row.work_display }}</td>
                         <td>{% if row.record_key == "recorded" %}<span class="status-mark status-mark--ok"><i class="fa-regular fa-circle-check" aria-hidden="true"></i>{{ row.record_label }}</span>{% elif row.record_key == "incomplete" %}<span class="status-mark status-mark--stop"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>{{ row.record_label }}</span>{% else %}{{ row.record_label }}{% endif %}</td>
-                        <td>{{ row.correction_label }}</td>
+                        <td>{% if row.correction_id %}<a class="table-link" href="{% url 'management:correction_detail' row.correction_id %}">{{ row.correction_label }}<span class="visually-hidden">（{{ row.day_label }}の申請詳細）</span></a>{% else %}{{ row.correction_label }}{% endif %}</td>
                         {% if not employee.is_active %}<td><a class="table-link" href="{% url 'management:proxy_correction' employee.pk row.day.year row.day.month row.day.day %}">代理で修正を申請</a></td>{% endif %}
                     </tr>
                     {% empty %}
@@ -165,7 +165,7 @@
                     <div><dt>退勤</dt><dd>{{ row.clock_out }}</dd></div>
                     <div><dt>休憩</dt><dd>{{ row.break_display }}</dd></div>
                     <div><dt>実働</dt><dd>{{ row.work_display }}</dd></div>
-                    <div><dt>申請</dt><dd>{{ row.correction_label }}</dd></div>
+                    <div><dt>申請</dt><dd>{% if row.correction_id %}<a class="table-link" href="{% url 'management:correction_detail' row.correction_id %}">{{ row.correction_label }}<span class="visually-hidden">（{{ row.day_label }}の申請詳細）</span></a>{% else %}{{ row.correction_label }}{% endif %}</dd></div>
                 </dl>
                 {% if not employee.is_active %}<div class="tw:pt-3 tw:pb-4 tw:px-4"><a class="btn btn-sm btn-outline-secondary w-100" href="{% url 'management:proxy_correction' employee.pk row.day.year row.day.month row.day.day %}">代理で修正を申請</a></div>{% endif %}
             </article>

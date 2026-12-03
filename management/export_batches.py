@@ -321,7 +321,7 @@ def _batch_download(request, actor, output_id, output_format):
 def single_month_batch(request, employee_id, year, month):
     try:
         target_month = date(year, month, 1)
-    except ValueError:
+    except (ValueError, OverflowError):
         return HttpResponseBadRequest("対象月が不正です。")
     try:
         with transaction.atomic():

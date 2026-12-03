@@ -106,8 +106,11 @@ def notify_correction_reviewed(correction):
 
     target_employee = correction.employee
     if correction.is_proxy:
+        # 13章 N02：代理申請の結果は、代理申請者が訂正を進める月次詳細（A04）を開く。
         recipients = [correction.requested_by] if correction.requested_by.is_active else []
-        target_path = reverse("management:correction_detail", args=[correction.pk])
+        target_path = reverse("management:employee_month", args=[
+            correction.employee_id, correction.work_date.year, correction.work_date.month,
+        ]) + f"#day-{correction.work_date.isoformat()}"
         management = True
     elif target_employee.is_active:
         recipients = [target_employee]

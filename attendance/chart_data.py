@@ -11,11 +11,10 @@ from calendar import monthrange
 from collections import defaultdict
 from datetime import date
 
-from django.db.models import Count
-
 from attendance.models import BreakInterval, WorkSession
 from attendance.reporting import (
     calculate_duration,
+    count_work_days,
     format_duration,
 )
 
@@ -153,36 +152,26 @@ def build_incomplete_count_chart(
     employee_ids,
     *,
     dom_id="f11-a01",
+    work_days=None,
 ):
     """A01: 絞り込み済み社員の日別未完了件数。
 
     ページネーション前の社員IDを受け取る。
-    未完了の基準は既存A01と一致させる。
+    未完了の基準は A01 の一覧と同じ（reporting.count_work_days）。
+    一覧で集計済みの場合は work_days に渡し、同じ勤務を読み直さない。
     """
 
     start, end = month_bounds(target_month)
     counts = defaultdict(int)
 
-    selected_ids = list(dict.fromkeys(employee_ids))
+    selected_ids = set(employee_ids)
 
-    if selected_ids:
-        grouped = (
-            WorkSession.objects.filter(
-                employee_id__in=selected_ids,
-                work_date__gte=start,
-                work_date__lt=end,
-                status__in=(
-                    WorkSession.Status.WORKING,
-                    WorkSession.Status.ON_BREAK,
-                ),
-            )
-            .values("work_date")
-            .annotate(total=Count("pk"))
-            .order_by("work_date")
-        )
+    if work_days is None:
+        work_days = count_work_days(selected_ids, start, end) if selected_ids else {}
 
-        for item in grouped:
-            counts[item["work_date"]] = item["total"]
+    for employee_id in selected_ids & set(work_days):
+        for work_day in work_days[employee_id].incomplete_days:
+            counts[work_day] += 1
 
     rows = []
 

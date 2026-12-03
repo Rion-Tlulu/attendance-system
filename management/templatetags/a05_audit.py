@@ -80,6 +80,10 @@ def a05_audit(context):
     elif date_from > date_to:
         errors.append("開始日は終了日以前にしてください。")
 
+    elif date_from.year == 1:
+        # 日本時間の 0001-01-01 は UTC で西暦1年より前になり、DB で検索できない。
+        errors.append("開始日の年は2年以降を指定してください。")
+
     elif date_to.year == 9999:
         errors.append("終了日の年は9998年以前を指定してください。")
 
@@ -90,14 +94,7 @@ def a05_audit(context):
     if filters["action"] and filters["action"] not in valid_actions:
         errors.append("操作種別を確認してください。")
 
-    queryset = AuditLog.objects.all()
-
-    field_names = {field.name for field in AuditLog._meta.get_fields()}
-
-    relations = [name for name in ("actor", "target_employee") if name in field_names]
-
-    if relations:
-        queryset = queryset.select_related(*relations)
+    queryset = AuditLog.objects.select_related("actor", "target_employee")
 
     if errors:
         queryset = queryset.none()
@@ -123,16 +120,13 @@ def a05_audit(context):
         if filters["action"]:
             queryset = queryset.filter(action=filters["action"])
 
-        if filters["q"]:
+        # 社員名・番号で検索する。「姓 名」のように空白で区切った語はすべて含むものに絞る。
+        for word in filters["q"].split():
             clauses = Q()
-
-            if "actor" in field_names:
-                clauses |= Q(actor__employee_number__icontains=filters["q"])
-
-            if "target_employee" in field_names:
-                clauses |= Q(target_employee__employee_number__icontains=filters["q"])
-
-            queryset = queryset.filter(clauses) if clauses else queryset.none()
+            for person in ("actor", "target_employee"):
+                for name in ("employee_number", "last_name", "first_name"):
+                    clauses |= Q(**{f"{person}__{name}__icontains": word})
+            queryset = queryset.filter(clauses)
 
     queryset = queryset.order_by(
         "-occurred_at",

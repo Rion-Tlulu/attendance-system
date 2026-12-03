@@ -83,11 +83,16 @@ def f11_employee_chart(context):
     else:
         target_month = timezone.localdate().replace(day=1)
 
-    # 本人の勤務だけを集計
+    # 本人の勤務だけを集計。確定中は A04・CSV と同じ現行確定版を使う（08・18章）。
+    closing = MonthlyClosing.objects.filter(
+        employee=user, target_month=target_month,
+        status=MonthlyClosing.Status.FINALIZED,
+    ).first()
     return build_work_hours_chart(
         user,
         target_month,
         dom_id="f11-e02",
+        snapshot=closing.snapshot if closing and closing.snapshot else None,
     )
 
 

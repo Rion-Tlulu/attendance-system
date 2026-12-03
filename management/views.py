@@ -40,6 +40,7 @@ from corrections.services import (
     correction_work_days,
     current_values as correction_current_values,
     pending_corrections_by_employee,
+    submitted_values,
 )
 
 from .access import business_admin_required
@@ -339,6 +340,9 @@ def _correction_review_context(request, correction, form=None):
     # 現在の有効値
     current_record = correction_current_values(session)
 
+    # 05章：申請時の値と現在値を区別する（履歴のない旧データは現在値で代用する）
+    original_record = submitted_values(correction) or current_record
+
     # 対象月が確定済みか
     target_month = correction.work_date.replace(day=1)
 
@@ -353,18 +357,19 @@ def _correction_review_context(request, correction, form=None):
         session is not None and correction.original_version == session.version
     )
 
+    is_pending = correction.status == CorrectionRequest.Status.PENDING
+
     # 自分自身の申請・勤務は審査不可
     is_self_request = (
         correction.requested_by_id == request.user.pk
         or correction.employee_id == request.user.pk
     )
 
-    # UIで審査ボタンを表示してよいか
+    # UIで審査ボタンを表示してよいか（版が変わった申請は差戻しだけ行える）
     can_review = (
-        correction.status == CorrectionRequest.Status.PENDING
+        is_pending
         and not is_self_request
         and not month_finalized
-        and version_matches
         and (
             not correction.is_proxy
             or (
@@ -399,6 +404,12 @@ def _correction_review_context(request, correction, form=None):
         "a04_return_url": a04_return_url,
         "correction_work_days": work_days,
         "current_values": current_record,
+        "original_values": original_record,
+        "current_changed": is_pending and not version_matches,
+        # 審査中で版が同じ間は、申請時の値がそのまま現在の有効値。
+        "original_label": (
+            "申請時の値（現在の有効値）" if is_pending and version_matches else "申請時の値"
+        ),
         "can_review": can_review,
         "month_finalized": month_finalized,
         "version_matches": version_matches,
@@ -1317,31 +1328,13 @@ def month_reopen(request, employee_id, year, month):
 @never_cache
 @business_admin_required
 def audit_history(request):
-    """操作履歴を新しい順に表示する"""
+    """操作履歴を新しい順に表示する。
+
+    検索・絞り込み・1ページ25件の表示はテンプレートタグ a05_audit が行う。
+    """
     remember_list_query(request, "a05", ("from_date", "to_date", "action", "q"))
-    queryset = AuditLog.objects.all().order_by("-pk")
 
-    action = request.GET.get("action", "").strip()
-
-    if action:
-        valid_actions = {value for value, _ in AuditLog.Action.choices}
-
-        if action in valid_actions:
-            queryset = queryset.filter(action=action)
-        else:
-            action = ""
-
-    page_obj = Paginator(queryset, 30).get_page(request.GET.get("page"))
-
-    return render(
-        request,
-        "management/audit_history.html",
-        {
-            "page_obj": page_obj,
-            "selected_action": action,
-            "actions": AuditLog.Action.choices,
-        },
-    )
+    return render(request, "management/audit_history.html")
 
 
 @never_cache
