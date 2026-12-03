@@ -12,7 +12,7 @@
     </header>
 
     <nav class="card" aria-label="ガイドの目次">
-        <div class="inline-actions">
+        <div class="tw:flex tw:flex-wrap tw:items-center tw:gap-y-3.5 tw:gap-x-5.5">
             <a class="chev-link" href="#clocking"><span>打刻の方法</span></a>
             <a class="chev-link" href="#monthly"><span>自分の勤怠</span></a>
             <a class="chev-link" href="#correction"><span>修正申請</span></a>
@@ -29,7 +29,7 @@
             <li><strong>仕事を終えるとき。</strong>「退勤」を押します。どの打刻でも保存後は自動でログアウトします。ログイン画面で打刻の種別と時刻を確認します。次回、ログイン情報を保存済みなら、入力された内容を確認して「ログイン」を押します。</li>
         </ol>
         <p>通信が切れたら、必要に応じて再ログインし、「最後の記録」または対象日の勤怠で種別と時刻を確認してください。記録がなく本来の時刻を残す場合は「修正を申請」を選びます。打刻せず終了する場合は右上の「ログアウト」を押します。前日から勤務が続く場合は、表示された勤務日を見て操作します。端末の時計は目安で、打刻はサーバー時刻で記録されます。</p>
-        <a class="btn" href="{% url 'attendance:home' %}">打刻ホームを開く</a>
+        <a class="btn btn-primary" href="{% url 'attendance:home' %}">打刻ホームを開く</a>
     </section>
 
     <section id="monthly" class="card" aria-labelledby="monthly-title">
@@ -40,7 +40,7 @@
             <li><strong>日別詳細を開く。</strong>日付を選ぶと、原記録と現在の値を確認できます。</li>
         </ol>
         <p>実働時間は、退勤日時から出勤日時と休憩時間を差し引いて計算します。未完了の勤務は月の実働合計に含まれません。「記録なし」は欠勤を意味するものではありません。</p>
-        <a class="btn" href="{% url 'attendance:monthly' %}">自分の勤怠を開く</a>
+        <a class="btn btn-primary" href="{% url 'attendance:monthly' %}">自分の勤怠を開く</a>
     </section>
 
     <section id="correction" class="card" aria-labelledby="correction-title">
@@ -51,7 +51,7 @@
             <li><strong>結果を確認する。</strong>右上の「通知」から結果を開きます。審査中の申請は日別詳細から取下げできます。差戻し・取下げ後は、内容を直して新しく申請できます。</li>
         </ol>
         <p>申請しただけでは原記録や現在の値は変わりません。管理者が承認すると、修正内容が反映されます。同じ勤務に審査中の申請がある場合や、対象月が確定済みの場合は申請できません。</p>
-        <a class="btn" href="{% url 'corrections:list' %}">申請履歴を開く</a>
+        <a class="btn btn-primary" href="{% url 'corrections:list' %}">申請履歴を開く</a>
     </section>
 
     <section id="security" class="card" aria-labelledby="security-title">
@@ -63,7 +63,7 @@
             <li><strong>打刻ホームを開く。</strong>次回のログイン以降、専用 PC に保存したいときだけ「ログイン情報を保存する」にチェックします。共有 PC ではチェックせず、ブラウザから保存の確認が出ても保存しません。社員番号やパスワードが変わった場合は、新しい内容を入力します。初期パスワードの期限切れ・紛失は問い合わせ先へ。</li>
         </ol>
         <p>パスワードは「アカウントと使い方」の「パスワード変更」から、8〜16文字の範囲で変更できます。打刻せずに作業を終えるときは、画面右上の「ログアウト」を押してください。パスワードを他の人に伝えないでください。</p>
-        <a class="btn" href="{% url 'accounts:password_change' %}">パスワードを変更する</a>
+        <a class="btn btn-primary" href="{% url 'accounts:password_change' %}">パスワードを変更する</a>
     </section>
 
     <section id="troubleshoot" class="card" aria-labelledby="troubleshoot-title">

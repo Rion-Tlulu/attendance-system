@@ -14,7 +14,7 @@
         <form method="get" class="search-grid">
             <div class="field">
                 <label for="status-filter">申請状態</label>
-                <select name="status" id="status-filter">
+                <select class="form-select" name="status" id="status-filter">
                     <option value="all" {% if status_filter == "all" %}selected{% endif %}>すべて</option>
                     <option value="pending" {% if status_filter == "pending" %}selected{% endif %}>審査中</option>
                     <option value="approved" {% if status_filter == "approved" %}selected{% endif %}>承認済み</option>
@@ -22,7 +22,7 @@
                     <option value="withdrawn" {% if status_filter == "withdrawn" %}selected{% endif %}>取下げ済み</option>
                 </select>
             </div>
-            <button type="submit" class="btn btn--cream"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 検索</button>
+            <button type="submit" class="btn btn-light"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> 検索</button>
         </form>
     </section>
 
@@ -31,15 +31,15 @@
         <article class="record-card">
             <h2 class="record-card__head">
                 <a href="{% url 'corrections:detail' item.pk %}">{{ item.work_date|date:"Y/n/j" }} <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></a>
-                <span class="badge badge--sm{% if item.status == 'pending' %} badge--yellow{% elif item.status != 'approved' %} badge--gray{% endif %}">{{ item.get_status_display }}</span>
+                <span class="badge badge-sm{% if item.status == 'pending' %} bg-warning-subtle text-warning-emphasis{% elif item.status != 'approved' %} bg-secondary-subtle text-secondary-emphasis{% endif %}">{{ item.get_status_display }}</span>
             </h2>
-            <div class="record-card__body">
+            <div class="tw:py-3 tw:px-4">
                 <p>{{ item.reason|truncatechars:100 }}</p>
-                <p class="small muted">申請日時：{{ item.created_at|date:"Y/m/d H:i" }}</p>
+                <p class="tw:text-14 tw:text-muted">申請日時：{{ item.created_at|date:"Y/m/d H:i" }}</p>
             </div>
         </article>
         {% empty %}
-        <p class="muted">該当する修正申請はありません。</p>
+        <p class="tw:text-muted">該当する修正申請はありません。</p>
         {% endfor %}
         {% if page_obj.has_other_pages %}
         <nav class="pagination" aria-label="申請履歴のページ切替">

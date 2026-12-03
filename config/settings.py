@@ -104,6 +104,9 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+# 入力欄に Bootstrap のクラス（form-control など）を付ける
+FORM_RENDERER = "config.form_renderer.BootstrapRenderer"
+
 
 # Database
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases

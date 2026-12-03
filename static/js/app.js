@@ -67,7 +67,7 @@ window.appPage = (() => {
     let notice = document.querySelector("[data-stale-session]");
     if (!notice) {
       notice = document.createElement("div");
-      notice.className = "notice-box notice-box--warning stale-session-notice";
+      notice.className = "alert alert-warning stale-session-notice";
       notice.setAttribute("data-stale-session", "");
       notice.setAttribute("role", "alert");
       notice.tabIndex = -1;
@@ -76,7 +76,7 @@ window.appPage = (() => {
       text.textContent = "別のタブや画面でログインし直されたため、この画面は古くなっています。"
         + "この画面からは送信できません。入力中の内容がある場合は控えてから、最新の画面を開いてください。";
       const link = document.createElement("a");
-      link.className = "btn btn--sm";
+      link.className = "btn btn-primary btn-sm";
       link.href = "/";
       link.textContent = "最新の画面を開く";
       body.append(text, link);

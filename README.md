@@ -4,6 +4,8 @@
 ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-5.2_LTS-092E20?logo=django)
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite)
+![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?logo=tailwindcss&logoColor=white)
 ![自動テスト（2026年12月1日開発報告）](https://img.shields.io/badge/自動テスト-508件合格-success)
 
 <p align="center">
@@ -86,6 +88,7 @@ PC・タブレット・スマートフォンなど、異なる画面サイズで
 | -------------- | ----------------------- |
 | バックエンド   | Python / Django 5.2 LTS |
 | フロントエンド | HTML / CSS / JavaScript |
+| CSSフレームワーク | Bootstrap 5.3 / Tailwind CSS 4.3 |
 | テンプレート   | Django Templates        |
 | データベース   | SQLite                  |
 | グラフ描画     | Chart.js                |
@@ -189,6 +192,16 @@ python manage.py runserver
 ※採番の保全台帳の初期化は新規構築時のみ実行してください。既存DBの更新・復元時に再初期化しないでください。
 
 ログインして機能を利用するには、承認済みの設定用アカウントで部署・業務管理者2名以上を登録し、各管理者のログインを確認した後、設定用アカウントを停止する準備が別途必要です。
+
+### 画面デザイン（CSS）を変更する場合
+
+スタイルシートは `static/css/app.css` の1ファイルです。ボタン・カード・バッジ・表・入力欄はBootstrap、余白・配置・文字・画面幅ごとの指定はTailwind CSS（接頭辞 `tw:`）を使用しています。部品のスタイルは同ファイルを直接編集します。テンプレートで `tw:` のクラスを追加・変更した場合は、次のコマンドでファイル末尾のTailwind CSSの部分を作り直します。Node.jsは不要です。
+
+```bash
+python scripts/build_css.py
+```
+
+生成済みのCSSを同梱しているため、起動するだけの場合は実行不要です。
 
 ### 既存環境をv1.5.8へ更新する場合
 

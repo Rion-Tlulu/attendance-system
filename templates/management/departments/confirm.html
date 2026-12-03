@@ -11,15 +11,15 @@
             <dt>最初の社員番号の例</dt><dd>{{ department.code }}0001</dd>
             <dt>有効状態</dt><dd>{% if department.is_active %}有効{% else %}無効{% endif %}</dd>
         </dl>
-        <p class="small muted">使用済みのコードと社員番号は再利用できません。</p>
+        <p class="tw:text-14 tw:text-muted">使用済みのコードと社員番号は再利用できません。</p>
         <form method="post" class="btn-row btn-row--split">
             {% csrf_token %}
             <input type="hidden" name="operation_id" value="{{ operation_id }}">
             <input type="hidden" name="name" value="{{ department.name }}">
             <input type="hidden" name="code" value="{{ department.code }}">
             {% if department.is_active %}<input type="hidden" name="is_active" value="on">{% endif %}
-            <button class="btn btn--md btn--outline" type="submit" name="back" value="1">入力に戻る</button>
-            <button class="btn btn--md" type="submit">部署を登録する</button>
+            <button class="btn btn-md btn-outline-secondary" type="submit" name="back" value="1">入力に戻る</button>
+            <button class="btn btn-primary btn-md" type="submit">部署を登録する</button>
         </form>
     </section>
 </div>
