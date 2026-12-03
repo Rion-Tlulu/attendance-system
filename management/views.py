@@ -684,20 +684,145 @@ def employee_create(request):
     )
 
 
+def _status_change_error(actor, employee, wants_active, active_admin_ids):
+    """利用停止・再有効化ができない理由を返す（できる場合は空文字。03・05章）。"""
+
+    if not wants_active and employee.pk == actor.pk:
+        return "自分自身を利用停止にはできません。"
+
+    if not wants_active and employee.pk in active_admin_ids and len(active_admin_ids) <= 2:
+        return "有効な管理者は2人以上必要です。"
+
+    if wants_active and not employee.is_active and CorrectionRequest.objects.filter(
+        employee=employee, is_proxy=True, status=CorrectionRequest.Status.PENDING,
+    ).exists():
+        return "審査中の代理申請を処理または取下げてください。"
+
+    return ""
+
+
+def _keep_old_number(employee):
+    """部署異動で番号が変わる前に、現在の社員番号を発行履歴へ残す（20章：番号は再利用しない）。"""
+
+    history, _ = EmployeeNumberHistory.objects.get_or_create(
+        employee_number=employee.employee_number,
+        defaults={
+            "department": Department.objects.filter(name=employee.department).first(),
+            "employee": employee,
+        },
+    )
+    if history.employee_id != employee.pk:
+        raise ValidationError("旧社員番号の履歴に不整合があります。管理担当者へ確認してください。")
+
+
+def _save_employee_edit(request, employee_id, form, *, operation_id, edit_state, payload):
+    """社員情報の変更を1トランザクションで保存する。保存できない理由は form のエラーにする。"""
+
+    employees = Employee.objects.filter(is_staff=False, is_superuser=False)
+
+    with transaction.atomic():
+        # 技術管理用アカウントは有効な業務管理者の人数に含めない（03章）。
+        active_admin_ids = list(
+            employees.select_for_update()
+            .filter(is_active=True, is_business_admin=True)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        actor = Employee.objects.select_for_update().get(pk=request.user.pk)
+        if not actor.is_active or not actor.is_business_admin:
+            raise PermissionDenied("この管理機能を利用する権限がありません。")
+        require_numbering_ready()
+        employee = get_object_or_404(employees.select_for_update(), pk=employee_id)
+
+        before = _employee_snapshot(employee)
+        _check_employee_edit_state(employee, edit_state)
+
+        error = _status_change_error(
+            actor, employee, form.cleaned_data["is_active"], active_admin_ids,
+        )
+        if error:
+            form.add_error("is_active", error)
+            return
+
+        department = Department.objects.select_for_update().get(
+            pk=form.cleaned_data["department_choice"].pk
+        )
+        department_changed = department.name != employee.department
+        new_number = (
+            next_employee_number(department) if department_changed else employee.employee_number
+        )
+        reserve_pending(
+            kind="employee_edit", value=new_number, actor_id=actor.pk, operation_id=operation_id,
+        )
+        if department_changed:
+            _keep_old_number(employee)
+
+        for field_name in ("first_name", "last_name", "is_active"):
+            setattr(employee, field_name, form.cleaned_data[field_name])
+        # 部署名は save() で雇用情報（EmploymentInfo）に保存される。
+        employee.department = department.name
+        employee.employee_number = new_number
+        employee.save()
+        if department_changed:
+            issue_employee_number(department=department, employee=employee)
+
+        EmployeeNumberOperation.objects.create(
+            actor=actor, employee=employee,
+            operation_id=operation_id, kind="edit",
+            request_data=payload, issued_number=new_number,
+        )
+        _audit_employee_change(
+            actor=actor, employee=employee,
+            action=AuditLog.Action.EMPLOYEE_UPDATE,
+            before=before, after=_employee_snapshot(employee),
+            reason=form.cleaned_data.get("change_reason", "").strip(),
+        )
+        sync_after_commit()
+
+
+def _submit_employee_edit(request, employee_id, form, *, operation_id, edit_state, payload):
+    """社員情報の変更を保存する。既に処理済みの再送だった場合だけ True を返す。"""
+
+    try:
+        _save_employee_edit(
+            request, employee_id, form,
+            operation_id=operation_id, edit_state=edit_state, payload=payload,
+        )
+        return False
+    except StaleEmployeeEdit as exc:
+        field, message = None, str(exc)
+    except Department.DoesNotExist:
+        field, message = "department_choice", "有効な部署を選択してください。"
+    except ValidationError as exc:
+        field, message = None, exc
+    except (IntegrityError, OperationalError):
+        log_save_failure("employee_edit", actor_id=request.user.pk, employee_id=employee_id)
+        cancel_pending(kind="employee_edit", operation_id=operation_id)
+        replay = EmployeeNumberOperation.objects.filter(
+            actor=request.user, operation_id=operation_id, kind="edit", employee_id=employee_id,
+        ).first()
+        if replay and replay.request_data == payload:
+            return True
+        form.add_error(None, save_failure_message("更新が競合しました。内容を確認して再試行してください。"))
+        return False
+
+    cancel_pending(kind="employee_edit", operation_id=operation_id)
+    form.add_error(field, message)
+    return False
+
+
 @never_cache
 @business_admin_required
 @require_http_methods(["GET", "POST"])
 def employee_edit(request, employee_id):
     """社員の基本情報を変更する。"""
 
-    employees = Employee.objects.filter(is_staff=False, is_superuser=False)
-    employee = get_object_or_404(employees, pk=employee_id)
+    employee = get_object_or_404(
+        Employee.objects.filter(is_staff=False, is_superuser=False), pk=employee_id,
+    )
 
     if request.method == "POST":
-        form = EmployeeEditForm(
-            request.POST,
-            instance=employee,
-        )
+        form = EmployeeEditForm(request.POST, instance=employee)
         edit_state = request.POST.get("edit_state", "")
         payload = _employee_post_data(request, creating=False)
         try:
@@ -709,162 +834,28 @@ def employee_edit(request, employee_id):
                 "operation_id": request.POST.get("operation_id", ""),
                 "edit_state": edit_state,
             }, status=409)
-        if previous:
-            if previous.employee_id != employee_id:
-                return HttpResponseBadRequest("同じ操作IDで異なる社員を更新できません。")
+        if previous and previous.employee_id != employee_id:
+            return HttpResponseBadRequest("同じ操作IDで異なる社員を更新できません。")
+
+        already_done = bool(previous)
+        if not already_done and form.is_valid():
+            already_done = _submit_employee_edit(
+                request, employee_id, form,
+                operation_id=operation_id, edit_state=edit_state, payload=payload,
+            )
+        if already_done:
             messages.info(request, "この社員情報の変更は既に処理されています。")
             return return_to_list(request, "a03", "management:employees")
 
-        if form.is_valid():
-            wants_active = form.cleaned_data["is_active"]
+        # フォームの検証で書き換わった値ではなく、DB の確定値を表示する。
+        employee = get_object_or_404(Employee, pk=employee_id)
 
-            if employee.pk == request.user.pk and not wants_active:
-                form.add_error(
-                    "is_active",
-                    "自分自身を利用停止にはできません。",
-                )
-
-            else:
-                try:
-                    with transaction.atomic():
-                        active_admin_ids = list(
-                            Employee.objects.select_for_update()
-                            .filter(
-                                is_active=True,
-                                is_business_admin=True,
-                                # 技術管理用アカウントは人数に含めない（03章）。
-                                is_staff=False,
-                                is_superuser=False,
-                            )
-                            .order_by("pk")
-                            .values_list("pk", flat=True)
-                        )
-                        actor = Employee.objects.select_for_update().get(
-                            pk=request.user.pk
-                        )
-                        if not actor.is_active or not actor.is_business_admin:
-                            raise PermissionDenied(
-                                "この管理機能を利用する権限がありません。"
-                            )
-                        require_numbering_ready()
-                        employee = get_object_or_404(employees.select_for_update(), pk=employee_id)
-
-                        before = _employee_snapshot(employee)
-                        _check_employee_edit_state(employee, edit_state)
-
-                        if not wants_active and employee.pk == request.user.pk:
-                            form.add_error(
-                                "is_active", "自分自身を利用停止にはできません。"
-                            )
-                        elif not wants_active and employee.is_business_admin:
-                            if (
-                                employee.pk in active_admin_ids
-                                and len(active_admin_ids) <= 2
-                            ):
-                                form.add_error(
-                                    "is_active", "有効な管理者は2人以上必要です。"
-                                )
-                        elif (
-                            wants_active
-                            and not employee.is_active
-                            and CorrectionRequest.objects.filter(
-                                employee=employee,
-                                is_proxy=True,
-                                status=CorrectionRequest.Status.PENDING,
-                            ).exists()
-                        ):
-                            form.add_error(
-                                "is_active",
-                                "審査中の代理申請を処理または取下げてください。",
-                            )
-
-                        if not form.errors:
-                            selected_department = Department.objects.select_for_update().get(
-                                pk=form.cleaned_data["department_choice"].pk
-                            )
-                            department_changed = selected_department.name != employee.department
-                            if department_changed:
-                                new_number = next_employee_number(selected_department)
-                            else:
-                                new_number = employee.employee_number
-                            reserve_pending(
-                                kind="employee_edit", value=new_number,
-                                actor_id=actor.pk, operation_id=operation_id,
-                            )
-                            if department_changed:
-                                old_department = Department.objects.filter(name=employee.department).first()
-                                prior_number, _ = EmployeeNumberHistory.objects.get_or_create(
-                                    employee_number=employee.employee_number,
-                                    defaults={"department": old_department, "employee": employee},
-                                )
-                                if prior_number.employee_id != employee.pk:
-                                    raise ValidationError("旧社員番号の履歴に不整合があります。管理担当者へ確認してください。")
-                            for field_name in (
-                                "first_name",
-                                "last_name",
-                                "is_active",
-                            ):
-                                setattr(
-                                    employee,
-                                    field_name,
-                                    form.cleaned_data[field_name],
-                                )
-
-                            # 部署名は save() で雇用情報（EmploymentInfo）に保存される。
-                            employee.department = selected_department.name
-                            employee.employee_number = new_number
-                            employee.save()
-                            if department_changed:
-                                issue_employee_number(department=selected_department, employee=employee)
-                            EmployeeNumberOperation.objects.create(
-                                actor=actor, employee=employee,
-                                operation_id=operation_id, kind="edit",
-                                request_data=payload, issued_number=new_number,
-                            )
-                            _audit_employee_change(
-                                actor=actor, employee=employee,
-                                action=AuditLog.Action.EMPLOYEE_UPDATE,
-                                before=before, after=_employee_snapshot(employee),
-                                reason=form.cleaned_data.get("change_reason", "").strip(),
-                            )
-                            sync_after_commit()
-
-                except StaleEmployeeEdit as exc:
-                    cancel_pending(kind="employee_edit", operation_id=operation_id)
-                    form.add_error(None, str(exc))
-                except Department.DoesNotExist:
-                    cancel_pending(kind="employee_edit", operation_id=operation_id)
-                    form.add_error("department_choice", "有効な部署を選択してください。")
-                except ValidationError as exc:
-                    cancel_pending(kind="employee_edit", operation_id=operation_id)
-                    form.add_error(None, exc)
-                except (IntegrityError, OperationalError):
-                    log_save_failure("employee_edit", actor_id=request.user.pk, employee_id=employee_id)
-                    cancel_pending(kind="employee_edit", operation_id=operation_id)
-                    replay = EmployeeNumberOperation.objects.filter(
-                        actor=request.user, operation_id=operation_id,
-                        kind="edit",
-                        employee_id=employee_id,
-                    ).first()
-                    if replay and replay.request_data == payload:
-                        messages.info(request, "この社員情報の変更は既に処理されています。")
-                        return return_to_list(request, "a03", "management:employees")
-                    form.add_error(None, save_failure_message(
-                        "更新が競合しました。内容を確認して再試行してください。"
-                    ))
-
-                if form.errors:
-                    # ロールバック後も Python 上の値（未確定の新番号など）は残るため、
-                    # 画面には DB の確定値を表示する。
-                    employee = get_object_or_404(Employee, pk=employee_id)
-
-                if not form.errors:
-                    if (request.POST.get("displayed_candidate")
-                            and request.POST["displayed_candidate"] != employee.employee_number):
-                        messages.info(request, "候補番号が変わったため、保存時の最新番号を発行しました。")
-                    messages.success(request, "社員情報を更新しました")
-
-                    return return_to_list(request, "a03", "management:employees")
+        if not form.errors:
+            displayed = request.POST.get("displayed_candidate")
+            if displayed and displayed != employee.employee_number:
+                messages.info(request, "候補番号が変わったため、保存時の最新番号を発行しました。")
+            messages.success(request, "社員情報を更新しました")
+            return return_to_list(request, "a03", "management:employees")
 
     else:
         form = EmployeeEditForm(instance=employee)
@@ -1074,6 +1065,17 @@ def _adjacent_month_date(month, offset):
     return date(year, zero_month + 1, 1)
 
 
+def _selectable_employees():
+    """月次詳細で選べる社員（技術管理用アカウントを除く）。
+
+    選択欄に部署名を表示するため、在籍情報もまとめて読み込む（社員ごとの SQL を避ける）。
+    """
+
+    return Employee.objects.filter(
+        is_staff=False, is_superuser=False,
+    ).select_related("employment_info").order_by("employee_number")
+
+
 @never_cache
 @business_admin_required
 @require_GET
@@ -1081,10 +1083,7 @@ def month_select(request):
     """A04 の対象が未選択のとき、社員と年月の選択へ案内する（21章。左メニューの移動先）。"""
 
     form, target_month = _requested_month(request)
-    # 部署名も表示するため、在籍情報をまとめて読み込む（社員ごとの SQL を避ける）。
-    employees = Employee.objects.filter(
-        is_staff=False, is_superuser=False,
-    ).select_related("employment_info").order_by("employee_number")
+    employees = _selectable_employees()
 
     employee = None
     employee_error = ""
@@ -1247,8 +1246,7 @@ def employee_month(request, employee_id, year, month):
             "csv_confirmation": csv_confirmation,
             "csv_issue": csv_issue,
             "selector_form": selector_form,
-            # 社員選択欄に部署名を表示するため、在籍情報もまとめて読み込む（社員ごとの SQL を避ける）。
-            "month_employees": Employee.objects.select_related("employment_info").order_by("employee_number"),
+            "month_employees": _selectable_employees(),
             "completed_day_count": sum(row.work_seconds is not None for row in report.rows),
             "report": report,
             "rows": report.rows,

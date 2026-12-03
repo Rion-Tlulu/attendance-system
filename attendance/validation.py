@@ -6,6 +6,8 @@
 
 import calendar
 
+from django.db.models import Q
+
 from .models import WorkSession
 
 
@@ -63,7 +65,12 @@ def overlapping_sessions(employee, start, end, *, exclude_session_id=None):
     """
     if start is None or (end is not None and end <= start):
         return []
-    sessions = _effective_sessions(employee)
+    # 重なり得る勤務だけを読む。打刻のたびに過去の全勤務を読み込まない（11章：同時打刻の応答時間）。
+    sessions = _effective_sessions(employee).filter(
+        Q(clock_out_at__isnull=True) | Q(clock_out_at__gt=start)
+    )
+    if end is not None:
+        sessions = sessions.filter(clock_in_at__lt=end)
     if exclude_session_id is not None:
         sessions = sessions.exclude(pk=exclude_session_id)
     return _conflicting(sessions, start, end)

@@ -5,9 +5,12 @@
 
 import uuid
 from datetime import date, datetime, time, timedelta
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
+from django.contrib.sessions.backends.db import SessionStore
+from django.db import OperationalError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -80,6 +83,19 @@ class ClockHomeTests(ConformanceTestCase):
 
         self.assertEqual(response.context["buttons"], [])
         self.assertContains(response, "在籍期間外のため出勤できません")
+
+
+    def test_clock_in_is_not_saved_when_logout_fails(self):
+        """打刻とログアウトは両方とも保存するか、両方とも取り消す（04章）。"""
+        self.client.force_login(self.employee)
+        button = self.client.get(reverse("attendance:home")).context["buttons"][0]
+        data = {"action": button["kind"], "operation_id": button["operation_id"], "work_date": self.today.isoformat()}
+
+        with patch.object(SessionStore, "delete", side_effect=OperationalError("database is locked")):
+            response = self.client.post(reverse("attendance:clock_action"), data)
+
+        self.assertRedirects(response, reverse("attendance:home"))
+        self.assertFalse(ClockEvent.objects.exists())
 
 
 class CorrectionSubmitTests(ConformanceTestCase):
@@ -213,6 +229,15 @@ class MonthSelectTests(ConformanceTestCase):
                 self.assertContains(response, "対象社員を選択してください。")
         response = self.client.get(self.url, {"month": "9999-12", "employee": self.employee.pk})
         self.assertContains(response, "指定できない年月です。")
+
+    def test_technical_accounts_are_not_selectable(self):
+        get_user_model().objects.create_superuser("97901", PASSWORD)
+        self.client.force_login(self.manager)
+        for url in (self.url, reverse("management:employee_month", args=[self.employee.pk, 2026, 10])):
+            with self.subTest(url=url):
+                numbers = [item.employee_number for item in self.client.get(url).context["month_employees"]]
+                self.assertIn("97101", numbers)
+                self.assertNotIn("97901", numbers)
 
     def test_employee_cannot_open(self):
         self.client.force_login(self.employee)

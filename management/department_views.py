@@ -98,6 +98,119 @@ def department_registration_result(request, operation_id):
     })
 
 
+def _previous_registration(request, form, operation_id):
+    """同じ操作 ID の登録があれば、元の結果へ移動する応答を返す。内容が違えばエラーにする（20章）。
+
+    戻り値は (応答または None, 状態コード)。
+    """
+
+    previous = DepartmentRegistration.objects.filter(
+        actor=request.user, operation_id=operation_id,
+    ).select_related("department").first()
+    if previous is None:
+        return None, 200
+    if not _registration_matches(previous, request.POST):
+        form.add_error(None, "同じ操作IDで異なる内容は登録できません。")
+        return None, 409
+    messages.info(request, "この登録操作は既に処理されています。")
+    return redirect("management:department_registration_result", operation_id=operation_id), 200
+
+
+def _save_new_department(request, form, operation_id):
+    """部署・コード登録履歴・操作履歴を1トランザクションで保存する。"""
+
+    with transaction.atomic():
+        actor = get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        if not actor.is_active or not actor.is_business_admin:
+            raise PermissionDenied("部署登録の権限がありません。")
+        require_numbering_ready()
+        code = form.cleaned_data["code"]
+
+        # フォーム表示後に他の管理者がコードを登録した場合も再確認する。
+        if code not in available_department_codes():
+            form.add_error("code", "この部署コードは既に使用されています。")
+            return
+
+        reserve_pending(
+            kind="department_create", value=code, actor_id=actor.pk, operation_id=operation_id,
+        )
+        department = form.save()
+        DepartmentRegistration.objects.create(
+            department=department,
+            actor=actor,
+            operation_id=operation_id,
+            name=department.name,
+            code=department.code,
+            is_active=department.is_active,
+        )
+        AuditLog.objects.create(
+            actor=actor,
+            action=AuditLog.Action.DEPARTMENT_CREATE,
+            target_model=Department._meta.label,
+            target_id=str(department.pk),
+            before_data={},
+            after_data=_department_data(department),
+            details={"operation_id": str(operation_id)},
+        )
+        sync_after_commit()
+
+
+def _register_department(request, form, operation_id):
+    """部署を登録する。戻り値は (移動する応答または None, 状態コード)。"""
+
+    try:
+        _save_new_department(request, form, operation_id)
+    except ValidationError as exc:
+        cancel_pending(kind="department_create", operation_id=operation_id)
+        form.add_error(None, exc)
+        return None, 503
+    except (IntegrityError, OperationalError) as exc:
+        cancel_pending(kind="department_create", operation_id=operation_id)
+        if not _is_database_contention(exc):
+            raise
+        # DB 一意制約、または SQLite の同時書き込みロック。
+        if isinstance(exc, IntegrityError):
+            response, status = _previous_registration(request, form, operation_id)
+            if response is not None or status != 200:
+                return response, status
+        form.add_error(None, "登録が競合しました。内容を確認して再試行してください。")
+        return None, 409
+
+    if form.errors:
+        return None, 200
+    messages.success(request, "部署を登録しました。")
+    return redirect("management:department_registration_result", operation_id=operation_id), 200
+
+
+def _submit_department(request, form, operation_id):
+    """登録画面からの送信（入力に戻る・確認・登録）を処理する。戻り値は (応答または None, 状態コード)。"""
+
+    response, status = _previous_registration(request, form, operation_id)
+    if response is not None or status != 200:
+        return response, status
+
+    if request.POST.get("back") == "1":
+        return render(request, "management/departments/form.html", {
+            "form": form, "page_title": "部署の新規登録",
+            "operation_id": str(operation_id), "no_codes": not available_department_codes(),
+        }), 200
+
+    if not form.is_valid():
+        return None, 200
+
+    if request.POST.get("preview") == "1":
+        try:
+            require_numbering_ready()
+        except ValidationError as exc:
+            form.add_error(None, exc)
+            return None, 503
+        return render(request, "management/departments/confirm.html", {
+            "department": form.cleaned_data, "operation_id": str(operation_id),
+        }), 200
+
+    return _register_department(request, form, operation_id)
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -105,132 +218,19 @@ def department_create(request):
     require_department_manager(request)
 
     form = DepartmentForm(request.POST or None)
-
+    operation_id = uuid.uuid4()
     response_status = 200
+
     if request.method == "POST":
-        operation_raw = request.POST.get("operation_id", "")
-
         try:
-            operation_id = uuid.UUID(operation_raw)
+            operation_id = uuid.UUID(request.POST.get("operation_id", ""))
         except (ValueError, TypeError, AttributeError):
-            operation_id = None
             form.add_error(None, "操作IDが不正です。画面を再表示してください。")
-
-        if operation_id is not None:
-            previous = (
-                DepartmentRegistration.objects.filter(
-                    actor=request.user,
-                    operation_id=operation_id,
-                )
-                .select_related("department")
-                .first()
-            )
-
-            if previous:
-                if _registration_matches(previous, request.POST):
-                    messages.info(request, "この登録操作は既に処理されています。")
-                    return redirect("management:department_registration_result",
-                                    operation_id=operation_id)
-                form.add_error(None, "同じ操作IDで異なる内容は登録できません。")
-                response_status = 409
-
-        if operation_id is not None and response_status == 200 and request.POST.get("back") == "1":
-            return render(request, "management/departments/form.html", {
-                "form": form, "page_title": "部署の新規登録",
-                "operation_id": str(operation_id), "no_codes": not available_department_codes(),
-            })
-        if operation_id is not None and response_status == 200 and form.is_valid():
-            if request.POST.get("preview") == "1":
-                try:
-                    require_numbering_ready()
-                except ValidationError as exc:
-                    form.add_error(None, exc)
-                    response_status = 503
-                else:
-                    return render(request, "management/departments/confirm.html", {
-                        "department": form.cleaned_data,
-                        "operation_id": str(operation_id),
-                    })
-        if operation_id is not None and response_status == 200 and form.is_valid():
-            try:
-                with transaction.atomic():
-                    actor = get_user_model().objects.select_for_update().get(pk=request.user.pk)
-                    if not actor.is_active or not actor.is_business_admin:
-                        raise PermissionDenied("部署登録の権限がありません。")
-                    require_numbering_ready()
-                    code = form.cleaned_data["code"]
-
-                    # フォーム表示後に他の管理者が
-                    # コードを登録した場合も再確認する。
-                    if code not in available_department_codes():
-                        form.add_error("code", "この部署コードは既に使用されています。")
-                    else:
-                        reserve_pending(
-                            kind="department_create", value=code,
-                            actor_id=actor.pk, operation_id=operation_id,
-                        )
-                        department = form.save()
-
-                        DepartmentRegistration.objects.create(
-                            department=department,
-                            actor=actor,
-                            operation_id=operation_id,
-                            name=department.name,
-                            code=department.code,
-                            is_active=department.is_active,
-                        )
-
-                        AuditLog.objects.create(
-                            actor=actor,
-                            action=AuditLog.Action.DEPARTMENT_CREATE,
-                            target_model=Department._meta.label,
-                            target_id=str(department.pk),
-                            before_data={},
-                            after_data=_department_data(department),
-                            details={"operation_id": str(operation_id)},
-                        )
-                        sync_after_commit()
-
-            except ValidationError as exc:
-                cancel_pending(kind="department_create", operation_id=operation_id)
-                form.add_error(None, exc)
-                response_status = 503
-            except (IntegrityError, OperationalError) as exc:
-                cancel_pending(kind="department_create", operation_id=operation_id)
-                if not _is_database_contention(exc):
-                    raise
-                # DB 一意制約、または SQLite の同時書き込みロック。
-                if isinstance(exc, IntegrityError):
-                    previous = (
-                        DepartmentRegistration.objects.filter(
-                            actor=request.user, operation_id=operation_id
-                        )
-                        .select_related("department")
-                        .first()
-                    )
-                    if previous:
-                        if _registration_matches(previous, request.POST):
-                            messages.info(request, "この登録操作は既に処理されています。")
-                            return redirect("management:department_registration_result",
-                                            operation_id=operation_id)
-                        form.add_error(None, "同じ操作IDで異なる内容は登録できません。")
-                        response_status = 409
-                if response_status == 200:
-                    form.add_error(
-                        None, "登録が競合しました。内容を確認して再試行してください。"
-                    )
-                    response_status = 409
-            else:
-                if not form.errors:
-                    messages.success(request, "部署を登録しました。")
-                    return redirect("management:department_registration_result",
-                                    operation_id=operation_id)
-
-        # 検証失敗後も同じ操作IDを保持する。
-        if operation_id is None:
-            operation_id = uuid.uuid4()
-    else:
-        operation_id = uuid.uuid4()
+        else:
+            # 検証に失敗しても同じ操作IDを保持する。
+            response, response_status = _submit_department(request, form, operation_id)
+            if response is not None:
+                return response
 
     stop_reason = ""
     try:

@@ -7,7 +7,7 @@ from datetime import date
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
-from django.db import IntegrityError, OperationalError
+from django.db import IntegrityError, OperationalError, transaction
 from django.http import Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
@@ -291,15 +291,18 @@ def clock_action(request):
 
     try:
 
-        # 実際の打刻処理はサービスへ委譲
-        result = record_clock_action(
-            employee_id=request.user.pk,
-            kind=kind,
-            operation_id=operation_id,
-            expected_work_date=form.cleaned_data["work_date"],
-            expected_session_id=form.cleaned_data["session_id"],
-            expected_version=form.cleaned_data["session_version"],
-        )
+        # 打刻とセッションの無効化を1回で確定し、片方だけが保存されることを防ぐ（04章）。
+        # 保存できなかった場合は両方とも取り消され、ログインしたままになる。
+        with transaction.atomic():
+            result = record_clock_action(
+                employee_id=request.user.pk,
+                kind=kind,
+                operation_id=operation_id,
+                expected_work_date=form.cleaned_data["work_date"],
+                expected_session_id=form.cleaned_data["session_id"],
+                expected_version=form.cleaned_data["session_version"],
+            )
+            request.session.delete()
 
     except ClockActionError as exc:
 
