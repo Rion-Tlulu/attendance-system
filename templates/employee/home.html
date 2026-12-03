@@ -45,7 +45,7 @@
                     </p>
                     <dl class="clock-card__last">
                         <dt>最後の記録</dt>
-                        <dd>{% if last_event %}{{ last_event.get_kind_display }} {{ last_event.recorded_at|date:"H:i" }}{% if last_event.recorded_at|date:"Y-m-d" != today|date:"Y-m-d" %}<small>（{{ last_event.recorded_at|date:"n月j日" }}）</small>{% endif %}{% else %}記録なし{% endif %}</dd>
+                        <dd>{% if last_event %}{{ last_event.get_kind_display }} {{ last_event.recorded_at|date:"H:i" }}{% if last_event.recorded_at|date:"Y-m-d" != today|date:"Y-m-d" or last_event.work_session.work_date != today %}<small>（{{ last_event.recorded_at|date:"n月j日" }}に記録・勤務日 {{ last_event.work_session.work_date|date:"n月j日" }}）</small>{% endif %}{% else %}記録なし{% endif %}</dd>
                     </dl>
                 </div>
             </div>
@@ -63,6 +63,8 @@
         <p class="clock-note-bar" id="clock-auto-logout-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 打刻後は自動でログアウトします<span class="visually-hidden">。ログイン画面に記録した種別と時刻が表示されます</span></p>
         {% elif session.status == "completed" %}
         <p class="clock-note-bar"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> 本日の勤務は記録済みです。</p>
+        {% elif not can_clock_in_today %}
+        <p class="clock-note-bar"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 在籍期間外のため出勤できません。入社日・退社日は管理者へ確認してください。</p>
         {% else %}
         <p class="clock-note-bar">現在、打刻できる操作はありません。</p>
         {% endif %}

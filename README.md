@@ -6,7 +6,7 @@
 ![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite)
 ![Bootstrap](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?logo=tailwindcss&logoColor=white)
-![自動テスト（2026年12月1日開発報告）](https://img.shields.io/badge/自動テスト-508件合格-success)
+![自動テスト（2026年12月3日）](https://img.shields.io/badge/自動テスト-522件合格-success)
 
 <p align="center">
   <img src="docs/screenshot/main_visual.png" alt="勤怠管理システムの概要とPC・スマートフォンの画面イメージ" width="100%">
@@ -131,19 +131,18 @@ PC・タブレット・スマートフォンなど、異なる画面サイズで
 
 ## 07. テスト・品質管理
 
-| 検証項目                                           | 結果                         |
-| -------------------------------------------------- | ---------------------------- |
-| 自動テスト（SQLite）                               | 508件すべて合格              |
-| Django構成・保存テーブルの移行                     | 確認済み                     |
-| ログイン情報の保存・自動入力等                     | Chrome / Edge 各12項目を確認 |
-| JavaScript無効時の保存・自動入力                   | 動作確認済み                 |
-| 画面遷移の検証（前回）                             | Edge / Firefox / WebKit      |
-| 画面幅の検証（前回）                               | 320〜1920px（Edge）          |
-| 文字の重なり・ページ全体の横方向のはみ出し（前回） | 上記の検証範囲で0件          |
+| 検証項目                                         | 結果                                                |
+| ------------------------------------------------ | --------------------------------------------------- |
+| 自動テスト（SQLite）                             | 522件すべて合格                                     |
+| ブラウザー検証                                   | Edge / Firefox / WebKit / Chrome                    |
+| 画面幅の検証                                     | 320・375・768・1280px（ページ全体の横はみ出し0件）  |
+| アクセシビリティの自動検査（axe、WCAG 2.2 A・AA） | 違反0件                                             |
+| キーボード操作・読み上げ名の自動確認             | 問題なし                                            |
+| ログイン情報の保存・自動入力等                   | 各ブラウザーで12項目を確認（JavaScript無効時を含む） |
 
-検証結果は2026年12月1日更新の要件定義書に基づく開発環境での作業報告です。
+検証結果は2026年12月3日に開発環境で実施したものです。WebKitはSafariと同じ系統のエンジンですが、実機のSafariでの確認ではありません。
 
-最新のブラウザー検証はログイン情報の保存機能に限定しており、ブラウザー独自の認証情報が既に保存されている場合は未検証です。Safari・スマートフォン実機、NVDA・VoiceOver、画面幅・アクセシビリティの再検査、WCAG 2.2 AAへの適合確認は今後の課題です。
+ブラウザー独自の認証情報が既に保存されている場合、Safari・スマートフォン実機、NVDA・VoiceOverでの確認と、WCAG 2.2 AAへの適合判定は今後の課題です。
 
 性能測定は開発環境で実施しており、連続アクセス・同時打刻では一部の設計目標を超過しています。公開環境での性能は未測定です。
 
@@ -227,3 +226,146 @@ python manage.py showmigrations accounts
 本システムに関するご質問・ご意見は、以下のフォームからお問い合わせください。
 
 [Googleフォームを開く](https://forms.gle/NbQnyUtJZg2yogeu7)
+
+## 付録A. 運用・保守・引き継ぎ
+
+<details>
+<summary>開発・運用担当者向けの手順を開く</summary>
+
+コマンドは仮想環境を有効にし、プロジェクト直下で実行します。仕様は要件定義書（PDF）を参照してください。
+
+### A.1 ディレクトリ構成
+
+| 場所             | 役割                                                                   |
+| ---------------- | ---------------------------------------------------------------------- |
+| `config/`        | 設定（`settings.py` 開発用、`settings_production.py` 公開用）          |
+| `accounts/`      | 社員アカウント、ログイン、パスワード、ログイン情報の保存               |
+| `attendance/`    | 打刻、勤務時間の計算、本人の勤怠画面                                   |
+| `corrections/`   | 修正申請                                                               |
+| `management/`    | 管理者画面、承認、月次確定、CSV、部署と社員番号の採番                  |
+| `notifications/` | アプリ内通知と日次の定期処理                                           |
+| `auditlog/`      | 操作履歴（業務画面からは変更・削除できない）                           |
+| `templates/`     | 画面のテンプレート                                                     |
+| `static/`        | CSS・JavaScript・画像・Chart.js                                        |
+| `scripts/`       | バックアップ、データ照合、CSS の生成、ブラウザー検証                   |
+
+### A.2 重要な業務ルールと実装場所
+
+業務ルールは画面（views）ではなく services に置いています。変更時は要件定義書の該当章と既存テストを確認してください。
+
+| ルール                                     | 実装場所                                             | 要件定義書 |
+| ------------------------------------------ | ---------------------------------------------------- | ---------- |
+| 打刻（時刻はサーバーの受信時刻）           | `attendance/services.py`                             | 06章       |
+| 勤務時間の計算、完了・未完了の判定         | `attendance/reporting.py`                            | 06章       |
+| 勤務の時間重複、在籍期間の確認             | `attendance/validation.py`                           | 06章       |
+| 修正申請の受付・取り下げ                   | `corrections/services.py`                            | 07章       |
+| 承認・差戻し、月次確定・解除               | `management/services.py`                             | 07章       |
+| CSV 出力と出力 ID                          | `management/export_batches.py`                       | 08章       |
+| 部署コード・社員番号（再利用しない）       | `management/numbering.py`・`numbering_ledger.py`     | 20章       |
+| 有効な業務管理者は2人以上                  | `management/role_management.py`・`accounts/models.py` | 03章       |
+
+### A.3 最初の業務管理者を作る（新規構築時のみ）
+
+1. `python manage.py shell` で設定用アカウントを作ります。パスワードは推測されにくい値にしてください。
+
+   ```python
+   from datetime import date
+   from django.contrib.auth import get_user_model
+   get_user_model().objects.create_user(
+       employee_number="setup01", password="ここに安全なパスワード",
+       last_name="初期設定用", first_name="管理者",
+       is_business_admin=True, hire_date=date(2026, 4, 1),
+   )
+   ```
+
+2. `setup01` でログインし、「部署登録」で部署を、「社員管理」で管理者2人を登録します。
+3. 「業務管理者の権限管理」で2人に権限を付与し、それぞれ管理者画面を開けることを確認します。
+4. 2人のどちらかが `setup01` の権限を取り消し、利用を停止します。
+
+### A.4 画面の移動
+
+ログイン後のリンク・検索・戻る／進むは、`static/js/navigate.js` が本文とメニューだけを差し替えます。権限はサーバーが毎回確認します。`templates/base.html` に画面ごとに変わる部分を増やした場合は、`navigate.js` の `swap()` にも追加してください。
+
+### A.5 テスト
+
+```bash
+python manage.py test                      # 全テスト（専用の一時 DB を使う）
+python manage.py test attendance           # アプリを指定
+python manage.py makemigrations --check    # 移行ファイルの作り忘れを確認
+```
+
+実ブラウザーの検証は `scripts/browser_check.py` を使います。準備と実行方法はファイルの冒頭にあります。
+
+### A.6 公開用設定での更新・ロールバック
+
+```bash
+python scripts/backup_sqlite.py backup
+git pull
+python -m pip install -r requirements.txt
+export DJANGO_SETTINGS_MODULE=config.settings_production   # 必要な環境変数は .env.example を参照
+python manage.py check --deploy
+python manage.py migrate
+python manage.py collectstatic --noinput
+```
+
+問題があればアプリを停止し、前のコミットのコードと更新前のバックアップに戻します（A.8）。
+
+### A.7 定期処理とバックアップ
+
+毎日 09:00（日本時間）に実行するよう、タスクスケジューラーや cron に登録します。
+
+```bash
+python manage.py notify_incomplete          # 未完了記録の通知（再実行しても重複しない）
+python manage.py cleanup_notifications      # 90日を超えた通知の削除
+python scripts/backup_sqlite.py backup      # DB と採番台帳の保存（終了コード3は台帳を保存できていない）
+python scripts/backup_sqlite.py restore-test   # 復元できるかの確認（月1回程度）
+```
+
+保存先はユーザーフォルダーの `attendance_private_backups` です。個人情報を含むため、アクセスを制限してください。
+
+### A.8 DB の入れ替え・復元
+
+`db.sqlite3` と `.local/numbering-ledger.json`（採番台帳）は**2つで1組**です。片方だけを入れ替えると、部署登録と社員番号の採番が止まります。
+
+1. アプリと定期処理を停止し、現在の組を別名で退避します。
+2. 復元する DB と、同時に保存した台帳の両方を元の場所に置きます。
+3. `python manage.py numbering_ledger verify` で一致を確認します。不一致のまま `initialize` を実行しないでください。
+4. `python manage.py migrate` と `python scripts/check_employee_consistency.py` を実行し、画面を確認して再開します。
+
+別の環境から移した場合は秘密鍵の違いで署名が一致しません。元の鍵を一時的に `DJANGO_SECRET_KEY_FALLBACKS` に設定し、`python manage.py numbering_ledger resign` を実行してください。
+
+### A.9 アカウントと権限
+
+| 作業                             | 方法                                                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 一般社員の初期パスワード再発行   | 管理者画面の「社員管理」                                                                                               |
+| 業務管理者の初期パスワード再発行 | `python manage.py reissue_admin_password --employee-number 番号 --approver-number 別の管理者の番号 --reason "理由"` |
+| ログイン制限の解除               | 10分待つか、`python manage.py axes_reset_username 社員番号`                                                            |
+
+### A.10 ログと依存ライブラリ
+
+- 公開用設定のログは標準エラー出力に出ます。保存と監視はサーバー側で設定します（監視は未導入）。
+- 業務操作の履歴は管理者画面の「操作履歴」で確認できます。
+- Django は 5.2 LTS の範囲で更新します。`pip freeze` の結果をそのまま保存せず、`git diff` で不要なライブラリの混入がないか確認してください。
+
+### A.11 障害対応
+
+| 症状                                           | 対処                                                                          |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| `No module named 'cryptography'` で起動しない  | `python -m pip install -r requirements.txt`                                   |
+| `KeyError: 'DJANGO_SECRET_KEY'` で起動しない   | `.env` を作り、秘密鍵を設定する（08章）                                       |
+| ログインしても画面が戻る（開発時）             | `.env` の `DJANGO_DEBUG=True` を確認する                                      |
+| 「マイグレーションが適用されていない」         | `python manage.py migrate`                                                    |
+| 「保存結果を確認できませんでした」             | 最新の状態を確認してから操作する。頻発する場合は長時間の処理との重なりを確認 |
+| 部署登録・採番が「保全記録」のエラーで止まる   | `python manage.py numbering_ledger verify` で原因を確認し、A.8 に従う         |
+| 「画面が古くなっています」（403）              | 「最新の画面を開く」を押す。複数人での確認は別のブラウザーを使う              |
+
+### A.12 引き継ぎ
+
+1. この README、要件定義書、`config/settings.py` の順に確認します。
+2. リポジトリの権限、秘密鍵の保管場所、バックアップの保存先を安全な方法で引き継ぎます。
+3. 後任者が環境構築、テスト、`restore-test` を実際に試します。
+
+未対応：監視の仕組み、公開用 Web サーバーの構成、実機の Safari・NVDA・VoiceOver での確認、WCAG 2.2 AA の最終判定。
+
+</details>

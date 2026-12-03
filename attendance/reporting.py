@@ -1,6 +1,6 @@
 import calendar
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 
 from django.db.models import Prefetch
@@ -194,6 +194,9 @@ class DailyRow:
 
     has_pending: bool
 
+    # 最新の修正申請（A04 から申請の詳細と差戻し理由を開くため）
+    correction_id: int | None = None
+
 
 OUT_OF_EMPLOYMENT_KEY = "out_of_employment"
 OUT_OF_EMPLOYMENT_LABEL = "在籍対象外"
@@ -281,6 +284,7 @@ def build_daily_row(day, session, is_finalized=False, corrections=None):
         closing_key=("finalized" if is_finalized else "open"),
         closing_label=("確定済み" if is_finalized else "未確定"),
         has_pending=has_pending,
+        correction_id=latest.pk if latest else None,
     )
 
 
@@ -447,6 +451,50 @@ def get_daily_session(employee, work_day):
     """本人の指定日の勤務を取得する。"""
 
     return get_work_queryset(employee).filter(work_date=work_day).first()
+
+
+# ----------------------------------------
+# 複数社員の完了・未完了（A01）
+# ----------------------------------------
+
+
+@dataclass
+class WorkDayCounts:
+    completed: int = 0
+    incomplete_days: list[date] = field(default_factory=list)
+
+
+def count_work_days(employee_ids, first_day, next_first_day):
+    """社員別に、有効な完了勤務の日数と未完了の勤務日を返す（{社員ID: WorkDayCounts}）。
+
+    退勤済みでも日時の逆転や休憩の重複がある勤務は未完了とする（06章）。
+    月次詳細（A04）と同じ calculate_duration で判定し、一覧と詳細の件数をそろえる。
+    """
+
+    # 全社員・1か月分を読むため、判定に使う列だけを取得する（一覧の表示を遅くしない）。
+    sessions = WorkSession.objects.filter(
+        employee_id__in=employee_ids,
+        work_date__gte=first_day,
+        work_date__lt=next_first_day,
+    ).exclude(status=WorkSession.Status.NO_RECORD).order_by("work_date").values_list(
+        "pk", "employee_id", "work_date", "status", "clock_in_at", "clock_out_at", named=True,
+    )
+    breaks = {}
+    for item in BreakInterval.objects.filter(
+        work_session__employee_id__in=employee_ids,
+        work_session__work_date__gte=first_day,
+        work_session__work_date__lt=next_first_day,
+    ).order_by().values_list("work_session_id", "started_at", "ended_at", named=True):
+        breaks.setdefault(item.work_session_id, []).append(item)
+
+    result = {}
+    for session in sessions:
+        counts = result.setdefault(session.employee_id, WorkDayCounts())
+        if calculate_duration(session, breaks.get(session.pk, [])).complete:
+            counts.completed += 1
+        else:
+            counts.incomplete_days.append(session.work_date)
+    return result
 
 
 # ----------------------------------------

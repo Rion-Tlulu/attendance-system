@@ -279,6 +279,20 @@ def current_values(session):
     }
 
 
+def submitted_values(correction):
+    """申請を提出した時点の有効値（A02 の「申請時の値」）。
+
+    承認・訂正後も当時の値と比べられるよう、提出時の操作履歴から取得する。
+    履歴のない旧データは None を返す。
+    """
+
+    return AuditLog.objects.filter(
+        action=AuditLog.Action.CORRECTION_SUBMIT,
+        target_model="CorrectionRequest",
+        target_id=str(correction.pk),
+    ).values_list("before_data", flat=True).first() or None
+
+
 def is_month_finalized(employee, work_day):
     """対象勤務月が確定済みか確認。"""
 

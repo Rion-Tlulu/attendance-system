@@ -16,7 +16,17 @@
         {% endif %}
     </dl>
 
-    {% include "components/diff_table.html" with day=correction.work_date before_in=current_values.clock_in_at|jst_datetime after_in=correction.proposal.clock_in_at|jst_datetime before_out=current_values.clock_out_at|jst_datetime after_out=correction.proposal.clock_out_at|jst_datetime break_rows=current_values.breaks|raw_break_pairs:correction.proposal.breaks before_label="申請時の値（現在の有効値）" after_label="申請内容（修正案）" %}
+    {% include "components/diff_table.html" with day=correction.work_date before_in=original_values.clock_in_at|jst_datetime after_in=correction.proposal.clock_in_at|jst_datetime before_out=original_values.clock_out_at|jst_datetime after_out=correction.proposal.clock_out_at|jst_datetime break_rows=original_values.breaks|raw_break_pairs:correction.proposal.breaks before_label=original_label after_label="申請内容（修正案）" %}
+
+    {% if current_changed %}
+    <div class="alert alert-warning" role="status"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <div>
+            <p>申請後に勤務データが変更されています。この申請は承認できません。</p>
+            <p>現在の値：出勤 {{ current_values.clock_in_at|jst_datetime }}／退勤 {{ current_values.clock_out_at|jst_datetime }}／休憩 {{ current_values.breaks|length }}件</p>
+            <p>理由を入力して差し戻し、現在の値で申請し直すよう案内してください。</p>
+        </div>
+    </div>
+    {% endif %}
 
     <h3 class="tw:flex tw:items-center tw:gap-2.5 tw:font-bold tw:text-16 tw:mt-3 tw:mb-1.5 tw:mx-0"><i class="fa-regular fa-comment-dots" aria-hidden="true"></i>申請理由</h3>
     <p class="reason-box">{{ correction.reason|linebreaksbr }}</p>
@@ -45,14 +55,14 @@
             {{ form.return_reason.errors }}
         </div>
         <div class="tw:grid tw:grid-cols-2 tw:gap-2.5 tw:mt-2.5 tw:phone:grid-cols-[minmax(0,1fr)]">
-            <button type="submit" name="action" value="approve" class="btn btn-primary btn-lg" aria-label="この申請を承認する"><i class="fa-solid fa-check" aria-hidden="true"></i> 承認する</button>
+            {% if version_matches %}<button type="submit" name="action" value="approve" class="btn btn-primary btn-lg" aria-label="この申請を承認する"><i class="fa-solid fa-check" aria-hidden="true"></i> 承認する</button>{% endif %}
             <button type="submit" name="action" value="return" class="btn btn-lg btn-outline-danger"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> 差戻す</button>
         </div>
         <p class="review-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> 対象社員本人・申請者は承認・差戻しできません。</p>
     </form>
     {% else %}
     <div class="alert alert-warning" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-        <p>この申請は現在、審査できません。{% if is_self_request %}自分自身の申請は審査できません。{% elif month_finalized %}対象月は確定済みです。{% elif not version_matches %}申請後に勤務データが変更されています。{% elif proxy_author_invalid and correction.is_proxy %}代理申請者の権限が失効しています。{% else %}すでに処理済み、または取下げ済みです。{% endif %}</p>
+        <p>この申請は現在、審査できません。{% if is_self_request %}自分自身の申請は審査できません。{% elif month_finalized %}対象月は確定済みです。{% elif proxy_author_invalid and correction.is_proxy %}代理申請者の権限が失効しています。{% else %}すでに処理済み、または取下げ済みです。{% endif %}</p>
     </div>
     {% endif %}
 

@@ -94,18 +94,6 @@ def _as_datetime(value):
     return parsed
 
 
-def _set_reviewer(correction, manager):
-    """審査担当者フィールドが存在する場合に記録。"""
-
-    names = {field.name for field in CorrectionRequest._meta.fields}
-
-    if "reviewed_by" in names:
-        correction.reviewed_by = manager
-
-    elif "reviewer" in names:
-        correction.reviewer = manager
-
-
 # ==========================================
 # 修正申請の承認・差戻し
 # ==========================================
@@ -167,8 +155,12 @@ def review_correction(
     ).exists():
         raise AdminActionError("確定済みの勤務月は変更できません。")
 
-    if ((session is None) != (correction.original_version is None) or
-            session is not None and session.version != correction.original_version):
+    # 差戻しは現行値を変えないため、勤務の版が変わっていても行える（07章）。
+    # 拒否すると、停止中の社員の申請を誰も終わらせられず、月次確定が止まる。
+    if action == "approve" and (
+        (session is None) != (correction.original_version is None)
+        or session is not None and session.version != correction.original_version
+    ):
         raise AdminActionError(
             "申請後に勤務記録が変更されています。" "内容を確認し直してください。"
         )
@@ -329,7 +321,7 @@ def review_correction(
         reason = correction.reason
 
     correction.reviewed_at = timezone.now()
-    _set_reviewer(correction, manager)
+    correction.reviewed_by = manager
     correction.save()
 
     after = {
@@ -372,7 +364,7 @@ def validate_target_month(year, month):
 
     try:
         target = date(year, month, 1)
-    except ValueError as exc:
+    except (ValueError, OverflowError) as exc:
         raise AdminActionError("対象年月が不正です。") from exc
 
     if not is_supported_month(target):
@@ -389,31 +381,6 @@ def _month_has_finished(target_month):
     )[1]
 
     return target_month.replace(day=last_day) < timezone.localdate()
-
-
-def _open_closing_status():
-    """既存モデルに定義された未確定状態を選ぶ。"""
-
-    for name in (
-        "OPEN",
-        "UNFINALIZED",
-        "NOT_FINALIZED",
-        "REOPENED",
-        "DRAFT",
-    ):
-        value = getattr(
-            MonthlyClosing.Status,
-            name,
-            None,
-        )
-
-        if value is not None:
-            return value
-
-    raise AdminActionError(
-        "月次確定解除用の状態がモデルにありません。"
-        "MonthlyClosing.Statusを確認してください。"
-    )
 
 
 # ==========================================
@@ -596,7 +563,7 @@ def reopen_month(
     previous_status = closing.status
     previous_snapshot = closing.snapshot
     previous_integrity_result = closing.integrity_check_result
-    open_status = _open_closing_status()
+    open_status = MonthlyClosing.Status.OPEN
 
     closing.status = open_status
     closing.finalized_by = None
