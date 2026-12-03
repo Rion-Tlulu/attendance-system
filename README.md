@@ -86,6 +86,7 @@ PC・タブレット・スマートフォンなど、異なる画面サイズで
 | -------------- | ----------------------- |
 | バックエンド   | Python / Django 5.2 LTS |
 | フロントエンド | HTML / CSS / JavaScript |
+| CSSフレームワーク | Tailwind CSS 3.4.17 / Bootstrap |
 | テンプレート   | Django Templates        |
 | データベース   | SQLite                  |
 | グラフ描画     | Chart.js                |
