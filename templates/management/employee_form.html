@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static static_version %}
 
 {% block title %}{% if creating %}社員登録{% else %}社員詳細{% endif %} | 勤怠管理{% endblock %}
 
@@ -154,5 +154,5 @@
 
 {# app.js の appPage を使うため、app.js より後に読み込む extra_js に置く。 #}
 {% block extra_js %}
-<script src="{% static 'js/employee-number.js' %}" defer></script>
+<script src="{% static_v 'js/employee-number.js' %}" defer></script>
 {% endblock %}

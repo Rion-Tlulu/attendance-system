@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static static_version %}
 {% block title %}{{ operation_label }}完了 | 勤怠管理{% endblock %}
 
 {% block content %}
@@ -33,4 +33,4 @@
     </section>
 </div>
 {% endblock %}
-{% block extra_js %}<script src="{% static 'js/issued-credentials.js' %}" defer></script>{% endblock %}
+{% block extra_js %}<script src="{% static_v 'js/issued-credentials.js' %}" defer></script>{% endblock %}

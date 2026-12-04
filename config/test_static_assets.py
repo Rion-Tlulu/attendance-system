@@ -66,7 +66,7 @@ class StaticCssRulesTests(SimpleTestCase):
 
     def test_base_template_loads_single_stylesheet_that_exists(self):
         base = (TEMPLATES_DIR / "base.html").read_text(encoding="utf-8")
-        referenced = re.findall(r"""\{%\s*static\s+['"](css/[^'"]+)['"]\s*%\}""", base)
+        referenced = re.findall(r"""\{%\s*static(?:_v)?\s+['"](css/[^'"]+)['"]\s*%\}""", base)
         self.assertEqual(referenced, ["css/app.css"])
         self.assertTrue((CSS_DIR / "app.css").is_file())
 
@@ -74,7 +74,7 @@ class StaticCssRulesTests(SimpleTestCase):
         """Bootstrap も app.css に含めているため、他の CSS は読み込まない（アイコン・フォントの CDN を除く）。"""
         base = (TEMPLATES_DIR / "base.html").read_text(encoding="utf-8")
         local = [href for href in re.findall(r'rel="stylesheet"\s+href="([^"]+)"', base) if "{% static" in href]
-        self.assertEqual(local, ["{% static 'css/app.css' %}"])
+        self.assertEqual(local, ["{% static_v 'css/app.css' %}"])
         css = (CSS_DIR / "app.css").read_text(encoding="utf-8")
         self.assertLess(css.index("Bootstrap  v5.3"), css.index("第3部：画面の部品"))
 
@@ -88,7 +88,7 @@ class StaticCssRulesTests(SimpleTestCase):
 
     def test_every_template_stylesheet_reference_exists(self):
         for template in TEMPLATES_DIR.rglob("*.html"):
-            for path in re.findall(r"""\{%\s*static\s+['"](css/[^'"]+)['"]\s*%\}""",
+            for path in re.findall(r"""\{%\s*static(?:_v)?\s+['"](css/[^'"]+)['"]\s*%\}""",
                                    template.read_text(encoding="utf-8")):
                 with self.subTest(template=str(template.relative_to(TEMPLATES_DIR)), css=path):
                     self.assertTrue((Path(settings.BASE_DIR) / "static" / path).is_file())
