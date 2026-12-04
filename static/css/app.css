@@ -6736,6 +6736,106 @@ h1, h2, h3, summary {
   padding-block: 14px;
 }
 
+/* ヘッダーの「通知」は、ほかの操作名（切替リンク・ログアウト）と同じく太字にする */
+.app-notification-link {
+  font-weight: 700;
+}
+
+/* タブレット横・小さめの PC（861〜1180px）のヘッダー：1段に収め、文字が重ならないようにする
+   - 通知はベルと未読数だけにする（「通知」の文字は読み上げ用に残す。スマートフォン幅と同じ）
+   - 画面名・氏名・切替リンク・ログアウトは、アイコンと文字で表示する（ログアウトは 04・05・21章で文字付き）
+   - 画面名の欄は縮めず、入りきらない場合は氏名を「…」で省略する */
+@media (min-width: 861px) and (max-width: 1180px) {
+  .app-topbar:not(.app-topbar--auth) {
+    padding-inline: 16px;
+  }
+
+  .app-topbar .topbar-identity {
+    margin-left: 12px;
+    flex: none;
+  }
+
+  .app-topbar .topbar-identity>* {
+    padding-inline: 14px;
+  }
+
+  .app-topbar .topbar-actions {
+    min-width: 0px;
+  }
+
+  .app-topbar .topbar-actions>* {
+    padding-inline: 12px;
+  }
+
+  .app-topbar .topbar-user {
+    min-width: 0px;
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+
+  .app-topbar .topbar-user>span:not(.topbar-user__id) {
+    min-width: 0px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .app-topbar .topbar-user i {
+    flex: none;
+  }
+
+  .app-topbar .app-notification-link {
+    min-width: 44px;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  .app-topbar .app-notification-link i {
+    font-size: 20px;
+  }
+
+  .app-topbar .app-notification-link>span:not(.app-notification-count) {
+    position: absolute;
+    height: 1px;
+    width: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+  }
+}
+
+/* タブレット横（861〜1040px）：社員番号を省いて氏名を優先する（社員番号は「アカウントと使い方」で確認できる） */
+@media (min-width: 861px) and (max-width: 1040px) {
+  .app-topbar .topbar-user__id {
+    display: none;
+  }
+}
+
+/* 860px 以下のシステム名：マウスを重ねても位置・大きさを変えない
+   （PC 用の .app-topbar .brand:hover は詳細度が高く、間隔と文字サイズを上書きしてアイコンが動くため、ここで同じ値に戻す） */
+@media (max-width: 860px) {
+  .app-topbar .brand:hover {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 400px) {
+  .app-topbar:not(.app-topbar--auth) .brand:hover {
+    font-size: 15px;
+  }
+}
+
+/* タブレット縦（601〜860px）：システム名をヘッダー1段目の左右中央・上下中央に置く
+   （メニューボタンや通知・ログアウトと重ならないよう、両側を同じ幅だけ空ける） */
+@media (min-width: 601px) and (max-width: 860px) {
+  .app-topbar:not(.app-topbar--auth) .brand {
+    max-width: calc(100% - 280px);
+    align-self: center;
+    justify-self: center;
+    padding-left: 0px;
+    grid-column: 1 / -1;
+  }
+}
+
 /* ==========================================================================
    第4部：Tailwind CSS のユーティリティ（python scripts/build_css.py で自動生成。直接編集しない）
    ========================================================================== */
